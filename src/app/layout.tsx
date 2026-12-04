@@ -27,9 +27,15 @@ export const viewport: Viewport = {
   ],
 };
 
+const THEME_SCRIPT = `try{var t=localStorage.getItem("theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t}catch(e){}`;
+
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="ru" className={`${body.variable} ${display.variable}`}>
+    <html lang="ru" className={`${body.variable} ${display.variable}`} suppressHydrationWarning>
+      <head>
+        {/* Applies the saved theme before the first paint, so the page does not flash. */}
+        <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
+      </head>
       <body>{children}</body>
     </html>
   );

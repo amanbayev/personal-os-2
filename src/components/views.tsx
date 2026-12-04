@@ -860,6 +860,17 @@ export function NotesView() {
 
 /* ---------- More ---------- */
 
+type Theme = "auto" | "light" | "dark";
+const THEMES = [
+  ["auto", "Как в телефоне"],
+  ["light", "Светлая"],
+  ["dark", "Тёмная"],
+] as const;
+const readTheme = (): Theme => {
+  const t = typeof document === "undefined" ? "" : document.documentElement.dataset.theme;
+  return t === "light" || t === "dark" ? t : "auto";
+};
+
 export function MoreView() {
   const { go, list, items, settings, setup, save, toast, logout } = useStore();
   const [form, setForm] = useState(() => ({
@@ -868,6 +879,18 @@ export function MoreView() {
     income: settings.incomeCategories.join(", "),
     limit: settings.monthlyLimit ? String(settings.monthlyLimit) : "",
   }));
+  const [theme, setTheme] = useState<Theme>(readTheme);
+  const pickTheme = (t: Theme) => {
+    setTheme(t);
+    try {
+      if (t === "auto") localStorage.removeItem("theme");
+      else localStorage.setItem("theme", t);
+    } catch {
+      // Private mode: the choice holds until the page is closed.
+    }
+    if (t === "auto") delete document.documentElement.dataset.theme;
+    else document.documentElement.dataset.theme = t;
+  };
   const split = (s: string) => [...new Set(s.split(",").map((x) => x.trim()).filter(Boolean))];
 
   const saveSettings = async () => {
@@ -916,6 +939,11 @@ export function MoreView() {
           </button>
         ))}
       </div>
+
+      <section className="section">
+        <h2 className="section-title">Оформление</h2>
+        <Seg options={THEMES} value={theme} onChange={pickTheme} />
+      </section>
 
       <section className="section">
         <h2 className="section-title">Бюджет</h2>
