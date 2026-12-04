@@ -28,6 +28,8 @@ export type EditTarget = { kind: Exclude<Kind, "settings">; id?: string; preset?
 export type Store = {
   items: Item[];
   setup: Setup;
+  /** The signed-in user's name. */
+  me: string;
   settings: DataOf<"settings">;
   list: <K extends Kind>(kind: K) => Item<K>[];
   save: (ops: Op[]) => Promise<boolean>;

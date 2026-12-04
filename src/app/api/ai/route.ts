@@ -1,4 +1,4 @@
-import { guard } from "@/lib/auth";
+import { asUser } from "@/lib/auth";
 import { AiError, aiConfigured, extractNote, parseCard, parseMail, writeDigest } from "@/lib/ai";
 
 export const maxDuration = 120;
@@ -6,8 +6,8 @@ export const maxDuration = 120;
 const NOW_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}, [а-яё]+$/i;
 
 export async function POST(req: Request) {
-  const denied = await guard();
-  if (denied) return denied;
+  const me = await asUser();
+  if (me instanceof Response) return me;
   if (!aiConfigured()) return Response.json({ error: "ИИ не подключён." }, { status: 501 });
   const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
   const text = typeof body.text === "string" ? body.text.trim() : "";
@@ -18,7 +18,7 @@ export async function POST(req: Request) {
       if (text.length > 60_000) {
         return Response.json({ error: "Текст длиннее 60 000 знаков. Сократите его." }, { status: 413 });
       }
-      const result = body.mode === "note" ? await extractNote(text, now) : await parseMail(text, now);
+      const result = body.mode === "note" ? await extractNote(text, now, me.userId) : await parseMail(text, now);
       return Response.json(result);
     }
     if (body.mode === "digest") {

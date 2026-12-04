@@ -1,11 +1,11 @@
-import { guard } from "@/lib/auth";
+import { asUser } from "@/lib/auth";
 import { SttError, transcribe } from "@/lib/stt";
 
 export const maxDuration = 60;
 
 export async function POST(req: Request) {
-  const denied = await guard();
-  if (denied) return denied;
+  const me = await asUser();
+  if (me instanceof Response) return me;
   const form = await req.formData().catch(() => null);
   const file = form?.get("file");
   if (!(file instanceof File) || file.size === 0) {

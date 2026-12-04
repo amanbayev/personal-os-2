@@ -1,6 +1,6 @@
 "use client";
 
-import { CalendarDays, LayoutGrid, ListChecks, Mic, Sun, Users } from "lucide-react";
+import { CalendarDays, Delete, LayoutGrid, ListChecks, Mic, Sun, Users } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import {
   StoreContext,
@@ -15,6 +15,7 @@ import {
 import { unlinkOps } from "@/lib/derive";
 import { SETTINGS_ID, parseData, type Item, type Kind, type Op } from "@/lib/types";
 import { Capture } from "./Capture";
+import { AdminView } from "./admin";
 import { DigestView } from "./digest";
 import { Editor, blank } from "./forms";
 import { HelpView } from "./help";
@@ -30,7 +31,7 @@ import {
   TodayView,
 } from "./views";
 
-type State = { authed: boolean; setup: Setup };
+type State = { authed: boolean; role: "admin" | "user" | null; name: string; setup: Setup };
 
 /** Records saved by an older version lack newer fields; fill them with defaults. */
 const tidy = (items: Item[]) =>
@@ -89,7 +90,7 @@ export default function App() {
     () =>
       api<State>("/api/state")
         .then(async (s) => {
-          const loaded = s.authed && s.setup.db ? (await api<{ items: Item[] }>("/api/items")).items : null;
+          const loaded = s.role === "user" && s.setup.db ? (await api<{ items: Item[] }>("/api/items")).items : null;
           setState(s);
           setItems(loaded && tidy(loaded));
         })
@@ -158,6 +159,7 @@ export default function App() {
     return {
       items,
       setup: state.setup,
+      me: state.name,
       settings: parseData("settings", items.find((i) => i.id === SETTINGS_ID)?.data),
       list,
       save,
@@ -194,6 +196,16 @@ export default function App() {
   if (!state) return <Splash />;
   if (!state.setup.db || !state.setup.password) return <SetupScreen setup={state.setup} />;
   if (!state.authed) return <Login onDone={boot} />;
+  if (state.role === "admin") {
+    return (
+      <AdminView
+        onLogout={async () => {
+          await postJson("/api/logout", {}).catch(() => undefined);
+          setState((s) => (s ? { ...s, authed: false, role: null } : s));
+        }}
+      />
+    );
+  }
   if (!store) return <Splash />;
 
   const editItem = editing?.id ? store.items.find((i) => i.id === editing.id) : undefined;
@@ -291,48 +303,135 @@ function Splash() {
   );
 }
 
+const KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "", "0", "del"] as const;
+
+/** Users sign in with a four-digit PIN on a keypad; the admin with the password. */
 function Login({ onDone }: { onDone: () => void }) {
+  const [admin, setAdmin] = useState(false);
+  const [pin, setPin] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const submit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setBusy(true);
-    setError("");
-    try {
-      await postJson("/api/login", { password });
-      onDone();
-    } catch (err) {
-      setError((err as Error).message);
-      setBusy(false);
-    }
-  };
+
+  const send = useCallback(
+    async (body: { pin: string } | { password: string }) => {
+      setBusy(true);
+      setError("");
+      try {
+        await postJson("/api/login", body);
+        onDone();
+      } catch (err) {
+        setError((err as Error).message);
+        setPin("");
+        setBusy(false);
+      }
+    },
+    [onDone],
+  );
+
+  const press = useCallback(
+    (k: string) => {
+      if (busy) return;
+      setError("");
+      if (k === "del") return setPin((p) => p.slice(0, -1));
+      const next = (pin + k).slice(0, 4);
+      setPin(next);
+      if (next.length === 4) void send({ pin: next });
+    },
+    [busy, pin, send],
+  );
+
+  useEffect(() => {
+    if (admin) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (/^\d$/.test(e.key)) press(e.key);
+      else if (e.key === "Backspace") press("del");
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [admin, press]);
+
+  if (admin) {
+    return (
+      <main className="center">
+        <div>
+          <h1 className="h1">Вход для админа</h1>
+          <p className="sub">Админ добавляет пользователей и смотрит отчёт.</p>
+        </div>
+        <form
+          className="form"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void send({ password });
+          }}
+        >
+          <div className="field">
+            <label className="label" htmlFor="password">
+              Пароль
+            </label>
+            <input
+              id="password"
+              className="input"
+              type="password"
+              autoComplete="current-password"
+              autoFocus
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+            />
+          </div>
+          {error && <div className="notice">{error}</div>}
+          <button className="btn primary" disabled={busy || !password}>
+            {busy ? "Проверяю…" : "Войти"}
+          </button>
+          <button
+            type="button"
+            className="btn"
+            onClick={() => {
+              setAdmin(false);
+              setError("");
+            }}
+          >
+            Назад к PIN-коду
+          </button>
+        </form>
+      </main>
+    );
+  }
+
   return (
-    <main className="center">
+    <main className="center pin-screen">
       <div>
         <h1 className="h1">Персональная ОС</h1>
-        <p className="sub">Введите пароль, чтобы открыть свои данные на этом устройстве.</p>
+        <p className="sub">Введите свой PIN-код</p>
       </div>
-      <form className="form" onSubmit={submit}>
-        <div className="field">
-          <label className="label" htmlFor="password">
-            Пароль
-          </label>
-          <input
-            id="password"
-            className="input"
-            type="password"
-            autoComplete="current-password"
-            autoFocus
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-          />
-        </div>
-        {error && <div className="notice">{error}</div>}
-        <button className="btn primary" disabled={busy || !password}>
-          {busy ? "Проверяю…" : "Войти"}
-        </button>
-      </form>
+      <div className="pin-dots" aria-label={`Введено цифр: ${pin.length} из 4`}>
+        {[0, 1, 2, 3].map((i) => (
+          <span key={i} className={i < pin.length ? "on" : ""} />
+        ))}
+      </div>
+      <div className="notice pin-error" role="alert" style={{ visibility: error ? "visible" : "hidden" }}>
+        {error || "·"}
+      </div>
+      <div className="keypad">
+        {KEYS.map((k, i) =>
+          k === "" ? (
+            <span key={i} />
+          ) : (
+            <button key={i} className="key" disabled={busy} onClick={() => press(k)} aria-label={k === "del" ? "Стереть" : k}>
+              {k === "del" ? <Delete size={26} /> : k}
+            </button>
+          ),
+        )}
+      </div>
+      <button
+        className="btn"
+        onClick={() => {
+          setAdmin(true);
+          setError("");
+        }}
+      >
+        Войти как админ
+      </button>
     </main>
   );
 }

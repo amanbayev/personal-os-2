@@ -872,7 +872,7 @@ const readTheme = (): Theme => {
 };
 
 export function MoreView() {
-  const { go, list, items, settings, setup, save, toast, logout } = useStore();
+  const { go, list, items, settings, setup, save, toast, logout, me } = useStore();
   const [form, setForm] = useState(() => ({
     currency: settings.currency,
     expense: settings.expenseCategories.join(", "),
@@ -1012,7 +1012,7 @@ export function MoreView() {
             <Download size={18} /> Скачать все данные
           </button>
           <button className="btn danger" onClick={logout}>
-            <LogOut size={18} /> Выйти
+            <LogOut size={18} /> Выйти{me && ` (${me})`}
           </button>
         </div>
       </section>

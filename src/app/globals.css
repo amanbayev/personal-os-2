@@ -1376,3 +1376,98 @@ textarea.input {
   font-size: 19px;
   font-weight: 700;
 }
+
+/* ---------- PIN sign-in and admin ---------- */
+
+.pin-screen {
+  align-items: center;
+  text-align: center;
+}
+
+.pin-dots {
+  display: flex;
+  gap: 18px;
+}
+
+.pin-dots span {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 2px solid var(--accent);
+}
+
+.pin-dots span.on {
+  background: var(--accent);
+}
+
+.pin-error {
+  margin: 0;
+}
+
+.keypad {
+  display: grid;
+  grid-template-columns: repeat(3, 76px);
+  gap: 14px;
+}
+
+.key {
+  height: 76px;
+  border-radius: 24px;
+  background: var(--surface);
+  color: var(--ink);
+  font-family: var(--display);
+  font-size: 34px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.key:active {
+  background: var(--marker);
+  color: var(--marker-ink);
+}
+
+.report {
+  margin-top: 10px;
+  overflow-x: auto;
+}
+
+.report table {
+  border-collapse: collapse;
+  font-size: 14px;
+  white-space: nowrap;
+}
+
+.report th,
+.report td {
+  padding: 10px 12px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  border-bottom: 1px solid var(--line);
+}
+
+.report th {
+  font-weight: 600;
+}
+
+.report thead th {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.report th:first-child {
+  text-align: left;
+  position: sticky;
+  left: 0;
+  background: var(--surface);
+}
+
+.report tbody tr:last-child > * {
+  border-bottom: 0;
+}
+
+.report small {
+  color: var(--muted);
+}

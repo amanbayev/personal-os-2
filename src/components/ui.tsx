@@ -46,7 +46,7 @@ type InputProps = {
   onChange: (v: string) => void;
   type?: string;
   placeholder?: string;
-  inputMode?: "text" | "decimal" | "tel" | "email";
+  inputMode?: "text" | "decimal" | "numeric" | "tel" | "email";
   rows?: number;
   big?: boolean;
   autoFocus?: boolean;

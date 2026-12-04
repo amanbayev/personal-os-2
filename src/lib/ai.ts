@@ -129,10 +129,11 @@ const KIND_GUIDE = `Record kinds:
 - project: a piece of work the owner runs, with tasks under it. status: active, paused or done. goal = what it should achieve.
 - touch: an interaction with a person that has already happened and is worth remembering: a call, a chat in a messenger, an email exchange, a meeting in person. channel: meeting, call, message, email or other. summary = what was discussed. date is YYYY-MM-DD.`;
 
-async function context() {
+async function context(userId: string) {
   const pool = await db();
   const { rows } = await pool.query<{ id: string; kind: string; data: Record<string, unknown> }>(
-    "select id, kind, data from items where kind <> 'note' order by updated_at desc limit 1500",
+    "select id, kind, data from items where user_id = $1 and kind <> 'note' order by updated_at desc limit 1500",
+    [userId],
   );
   const pick = (kind: string, fields: string[], limit: number) =>
     rows
@@ -170,8 +171,8 @@ async function context() {
 }
 
 /** Turn a dictated or typed note into proposed records. Nothing is saved here. */
-export async function extractNote(text: string, now: string) {
-  const ctx = await context();
+export async function extractNote(text: string, now: string, userId: string) {
+  const ctx = await context(userId);
   const prompt = `You turn a personal note into structured records for the owner's private "personal OS" app. The app tracks mail, the calendar, important dates, meeting minutes and other people's decisions, the family budget, contacts, tasks owed to and by the owner, projects, and a log of interactions with people. The owner reviews every action you propose before it is saved, so propose what the note says and nothing more.
 
 Current local date and time: ${now}
