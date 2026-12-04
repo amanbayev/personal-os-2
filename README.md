@@ -1,36 +1,59 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Персональная ОС
 
-## Getting Started
+Личное приложение для ежедневного учёта: почта, встречи и важные даты, протоколы и решения, семейный бюджет, контакты и визитки, календарь. Живёт на телефоне как PWA, данные хранит в Postgres.
 
-First, run the development server:
+Главный способ ввода — голосовая заметка. Запись распознаётся, ИИ предлагает, какие записи создать или изменить, вы подтверждаете.
+
+## Разделы
+
+- **Сегодня** — просроченное и план на семь дней из всех разделов.
+- **Почта** — письма, которые вы вносите вручную; статусы «Новое», «Ответить», «Жду ответа», «Готово», срок ответа. Текст письма можно вставить целиком, ИИ заполнит поля.
+- **Календарь** — встречи и важные даты (в том числе ежегодные).
+- **Протоколы** — встречи и чужие решения, пункты решений и поручения со сроками.
+- **Бюджет** — расходы и доходы по категориям, лимит на месяц.
+- **Контакты** — карточки людей, фото визитки распознаётся ИИ, напоминание «связаться».
+- **Заметки** — история голосовых и текстовых заметок.
+
+## Запуск на Vercel
+
+1. Импортируйте репозиторий в Vercel.
+2. **Storage → Create Database → Neon (Postgres)**, подключите к проекту. Переменная `DATABASE_URL` появится сама. Таблицы создаются при первом запросе.
+3. **Settings → Environment Variables**:
+   - `APP_PASSWORD` — пароль для входа, не короче 8 знаков;
+   - `ANTHROPIC_API_KEY` — разбор заметок, писем и визиток;
+   - `ELEVENLABS_API_KEY` (или `GROQ_API_KEY`, или `OPENAI_API_KEY`) — распознавание речи.
+4. Сделайте Redeploy.
+5. Откройте сайт на телефоне и добавьте на экран «Домой»: в Safari «Поделиться → На экран Домой», в Chrome «Установить приложение».
+
+Без ключей ИИ и распознавания речи приложение работает, но записи вносятся только вручную. Полный список переменных — в `.env.example`.
+
+## Локально
+
+```bash
+cp .env.example .env.local
+```
+
+```bash
+npm install
+```
 
 ```bash
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Нужен Postgres и заполненные `DATABASE_URL` и `APP_PASSWORD` в `.env.local`.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Устройство
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+- Next.js (App Router), React, TypeScript, обычный CSS.
+- `src/lib/types.ts` — схемы всех записей (zod), общие для клиента и сервера.
+- `src/lib/db.ts` — Postgres: таблица `items` (документ на запись) и `files` (фото визиток).
+- `src/lib/auth.ts` — вход по одному паролю, подписанная cookie на 180 дней, ограничение попыток.
+- `src/lib/ai.ts` — разбор заметки в предложенные действия, разбор письма и визитки.
+- `src/lib/stt.ts` — распознавание речи: ElevenLabs, Groq или OpenAI.
+- `src/app/api/*` — серверные маршруты; каждый проверяет вход.
+- `src/components/*` — экраны, формы и запись заметки.
 
-## Learn More
+## Дальше
 
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Интеграция с корпоративной почтой и календарём: пока письма и встречи вносятся вручную или голосом.
