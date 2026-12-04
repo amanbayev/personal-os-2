@@ -52,7 +52,17 @@ export async function transcribe(file: File): Promise<string> {
 
   const res = await fetch(url, { method: "POST", headers, body, signal: AbortSignal.timeout(55_000) });
   if (!res.ok) {
-    console.error("stt", provider, res.status, (await res.text()).slice(0, 500));
+    const detail = (await res.text()).slice(0, 500);
+    console.error("stt", provider, res.status, detail);
+    if (/missing_permissions|missing the permission/i.test(detail)) {
+      throw new SttError(
+        `У ключа ${KEYS[provider]} нет права на распознавание речи (Speech to Text). Включите его в настройках ключа или создайте новый ключ.`,
+        500,
+      );
+    }
+    if (/quota|credits/i.test(detail)) {
+      throw new SttError("На счёте сервиса распознавания закончился лимит.", 402);
+    }
     if (res.status === 401 || res.status === 403) {
       throw new SttError(`Ключ ${KEYS[provider]} не принят. Проверьте его в настройках Vercel.`, 500);
     }
