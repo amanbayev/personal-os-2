@@ -3,20 +3,45 @@
 import { Mic, Pencil, Sparkles, Square } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { api, nowStamp, postJson, today, useStore } from "@/lib/client";
-import { KIND_LABEL, newId, toDraft, type AiAction, type Draft, type Op } from "@/lib/types";
+import { KIND_LABEL, newId, toDraft, type AiAction, type DataOf, type Draft, type Op } from "@/lib/types";
 import { Editor } from "./forms";
 import { Input, Sheet } from "./ui";
 
 type Phase = "write" | "recording" | "transcribing" | "thinking" | "review";
 
+const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+
+/** Tie records saved together to each other: a new task to the contact or project created by the same note. */
+function link(drafts: Draft[]): Draft[] {
+  const people = drafts.filter((d) => d.kind === "contact").map((d) => ({ id: d.id, name: (d.data as DataOf<"contact">).name }));
+  const projects = drafts.filter((d) => d.kind === "project").map((d) => ({ id: d.id, title: (d.data as DataOf<"project">).title }));
+  return drafts.map((d) => {
+    const data = { ...d.data } as Record<string, unknown>;
+    if ((d.kind === "task" || d.kind === "touch") && !data.contactId && data.person) {
+      const hit = people.find((p) => p.name && same(p.name, String(data.person)));
+      if (hit) data.contactId = hit.id;
+    }
+    if (d.kind === "task" && !data.projectId && d.project) {
+      const hit = projects.find((p) => same(p.title, d.project!));
+      if (hit) data.projectId = hit.id;
+    }
+    if ((d.kind === "event" || d.kind === "protocol") && typeof data.people === "string") {
+      const text = data.people.toLowerCase();
+      const add = people.filter((p) => p.name.trim().length > 3 && text.includes(p.name.trim().toLowerCase())).map((p) => p.id);
+      if (add.length) data.contactIds = [...new Set([...((data.contactIds as string[]) ?? []), ...add])];
+    }
+    return { ...d, data: data as Draft["data"] };
+  });
+}
+
 const MAX_SECONDS = 300;
 const MAX_BYTES = 4_200_000;
 
 /** Dictate or type a note; the AI proposes records; the owner confirms them. */
-export function Capture({ onClose }: { onClose: () => void }) {
+export function Capture({ onClose, initialText = "" }: { onClose: () => void; initialText?: string }) {
   const { setup, items, save, toast } = useStore();
   const [phase, setPhase] = useState<Phase>("write");
-  const [text, setText] = useState("");
+  const [text, setText] = useState(initialText);
   const [source, setSource] = useState<"voice" | "text">("text");
   const [seconds, setSeconds] = useState(0);
   const [summary, setSummary] = useState("");
@@ -118,7 +143,7 @@ export function Capture({ onClose }: { onClose: () => void }) {
 
   const apply = async () => {
     setSaving(true);
-    const chosen = drafts.filter((d) => d.include);
+    const chosen = link(drafts.filter((d) => d.include));
     const ops: Op[] = chosen.map((d) => ({ op: "put", id: d.id, kind: d.kind, data: d.data }));
     ops.push({
       op: "put",
@@ -250,7 +275,7 @@ export function Capture({ onClose }: { onClose: () => void }) {
                 </button>
                 <p className="hint">
                   {setup.stt
-                    ? "Нажмите и расскажите: встреча, расход, поручение, новый контакт."
+                    ? "Нажмите и расскажите: встреча, поручение, звонок, расход, новый контакт."
                     : "Распознавание речи пока не подключено. Напишите заметку текстом."}
                 </p>
               </>

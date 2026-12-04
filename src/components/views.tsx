@@ -6,12 +6,17 @@ import {
   ChevronRight,
   Download,
   FileText,
+  FolderKanban,
+  Handshake,
+  HelpCircle,
+  ListChecks,
   LogOut,
   Mail,
   Mic,
   Phone,
   Plus,
   Search,
+  Sigma,
   Users,
   Wallet,
 } from "lucide-react";
@@ -34,7 +39,16 @@ import {
   ymd,
   type Tab,
 } from "@/lib/client";
-import { DATE_TYPE_LABEL, MAIL_STATUS_LABEL, SETTINGS_ID, type DataOf, type Item, type Kind } from "@/lib/types";
+import { momentsWith, rhythm } from "@/lib/derive";
+import {
+  DATE_TYPE_LABEL,
+  MAIL_STATUS_LABEL,
+  SETTINGS_ID,
+  TASK_SIDE_LABEL,
+  type DataOf,
+  type Item,
+  type Kind,
+} from "@/lib/types";
 import { Empty, Head, Input, Seg } from "./ui";
 
 type Tone = "" | "bad" | "warn" | "accent" | "good";
@@ -109,6 +123,19 @@ function useAgenda(): Entry[] {
         });
       }
     }
+    for (const x of list("task")) {
+      if (x.data.done || !x.data.due) continue;
+      out.push({
+        key: x.id,
+        day: x.data.due,
+        time: "",
+        title: x.data.text,
+        sub: [TASK_SIDE_LABEL[x.data.side], x.data.person].filter(Boolean).join(" · "),
+        tone: x.data.side === "me" ? "accent" : "",
+        kind: "task",
+        id: x.id,
+      });
+    }
     for (const c of list("contact")) {
       if (!c.data.followUp) continue;
       out.push({
@@ -155,19 +182,30 @@ export function TodayView() {
   const days = [...new Set(ahead.map((e) => e.day))];
   const mailOpen = list("mail").filter((m) => m.data.status === "new" || m.data.status === "reply").length;
   const meetings = agenda.filter((e) => e.kind === "event" && e.day === t).length;
-  const tasks = list("protocol").reduce((s, p) => s + p.data.actions.filter((a) => !a.done).length, 0);
+  const tasks = list("task").filter((x) => !x.data.done && x.data.side === "me").length;
+  const waiting = list("task").filter((x) => !x.data.done && x.data.side === "them").length;
   const spent = monthSpend(list("txn"), monthOf(t));
 
   const tiles: { tab: Tab; label: string; icon: React.ReactNode; value: string; note?: string; alert?: boolean }[] = [
     { tab: "mail", label: "Почта", icon: <Mail size={15} />, value: String(mailOpen), note: "ждут вас", alert: mailOpen > 0 },
     { tab: "calendar", label: "Встречи", icon: <CalendarDays size={15} />, value: String(meetings), note: "сегодня" },
-    { tab: "protocols", label: "Поручения", icon: <FileText size={15} />, value: String(tasks), note: "открыто" },
+    {
+      tab: "tasks",
+      label: "Поручения",
+      icon: <ListChecks size={15} />,
+      value: String(tasks),
+      note: waiting ? `ждут от меня · я жду ${waiting}` : "ждут от меня",
+    },
     { tab: "budget", label: "Расходы за месяц", icon: <Wallet size={15} />, value: fmtMoney(Math.round(spent), settings.currency) },
   ];
 
   return (
     <>
-      <Head title={fmtLong(t)} sub="Персональная ОС" />
+      <Head title={fmtLong(t)} sub="Персональная ОС">
+        <button className="btn small" onClick={() => go("digest")}>
+          <Sigma size={16} /> Итоги
+        </button>
+      </Head>
       <div className="tiles">
         {tiles.map((x) => (
           <button key={x.tab} className={`tile ${x.alert ? "alert" : ""}`} onClick={() => go(x.tab)}>
@@ -669,9 +707,15 @@ export function BudgetView() {
 /* ---------- Contacts ---------- */
 
 export function ContactsView() {
-  const { list, edit } = useStore();
+  const { list, items, edit, go } = useStore();
   const [q, setQ] = useState("");
+  const [sort, setSort] = useState<"name" | "quiet">("name");
   const t = today();
+  const lastSeen = useMemo(() => {
+    const m = new Map<string, string>();
+    for (const c of items) if (c.kind === "contact") m.set(c.id, rhythm(momentsWith(c as Item<"contact">, items), t).last);
+    return m;
+  }, [items, t]);
   const needle = q.trim().toLowerCase();
   const people = list("contact")
     .filter((c) =>
@@ -682,7 +726,11 @@ export function ContactsView() {
             .includes(needle)
         : true,
     )
-    .sort((a, b) => a.data.name.localeCompare(b.data.name, "ru"));
+    .sort((a, b) =>
+      sort === "quiet"
+        ? (lastSeen.get(a.id) || "0").localeCompare(lastSeen.get(b.id) || "0")
+        : a.data.name.localeCompare(b.data.name, "ru"),
+    );
   return (
     <>
       <Head title="Контакты" sub="Люди и визитки">
@@ -701,6 +749,18 @@ export function ContactsView() {
           onChange={(e) => setQ(e.target.value)}
         />
       </div>
+      {list("contact").length > 1 && (
+        <div style={{ marginBottom: 12 }}>
+          <Seg
+            options={[
+              ["name", "По имени"],
+              ["quiet", "Давно не общались"],
+            ]}
+            value={sort}
+            onChange={setSort}
+          />
+        </div>
+      )}
       {people.length === 0 ? (
         <Empty title={needle ? "Никого не нашлось" : "Контактов пока нет"}>
           {!needle && "Добавьте контакт и сфотографируйте визитку: поля заполнятся сами."}
@@ -711,12 +771,17 @@ export function ContactsView() {
             const phone = c.data.phone.split(",")[0].trim();
             return (
               <div className="row" key={c.id}>
-                <button className="row-main" style={{ textAlign: "left" }} onClick={() => edit({ kind: "contact", id: c.id })}>
+                <button className="row-main" style={{ textAlign: "left" }} onClick={() => go("contact", c.id)}>
                   <span className="row-title" style={{ display: "block" }}>
                     {c.data.name}
                   </span>
                   <span className="row-sub">
-                    {[c.data.company, c.data.position].filter(Boolean).join(" · ") || c.data.tags}
+                    {[
+                      [c.data.company, c.data.position].filter(Boolean).join(" · ") || c.data.tags,
+                      lastSeen.get(c.id) ? `общались ${inDays(lastSeen.get(c.id)!)}` : "",
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
                   </span>
                 </button>
                 {c.data.followUp && (
@@ -738,13 +803,13 @@ export function ContactsView() {
 
 /* ---------- Notes ---------- */
 
-export function NotesView({ onCapture }: { onCapture: () => void }) {
-  const { list, edit } = useStore();
+export function NotesView() {
+  const { list, edit, capture } = useStore();
   const notes = list("note").sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   return (
     <>
       <Head title="Заметки" sub="Всё, что вы надиктовали">
-        <button className="btn primary small" onClick={onCapture}>
+        <button className="btn primary small" onClick={() => capture()}>
           <Mic size={16} /> Новая
         </button>
       </Head>
@@ -803,11 +868,17 @@ export function MoreView() {
     URL.revokeObjectURL(a.href);
   };
 
-  const links: { tab: Tab; label: string; icon: React.ReactNode; count: number }[] = [
+  const openTasks = list("task").filter((x) => !x.data.done).length;
+  const links: { tab: Tab; label: string; icon: React.ReactNode; count: number | "" }[] = [
+    { tab: "tasks", label: "Поручения", icon: <ListChecks size={20} />, count: openTasks },
+    { tab: "projects", label: "Проекты", icon: <FolderKanban size={20} />, count: list("project").length },
+    { tab: "contacts", label: "Контакты и визитки", icon: <Users size={20} />, count: list("contact").length },
+    { tab: "feed", label: "Лента общения", icon: <Handshake size={20} />, count: "" },
+    { tab: "digest", label: "Итоги дня и недели", icon: <Sigma size={20} />, count: "" },
     { tab: "protocols", label: "Протоколы и решения", icon: <FileText size={20} />, count: list("protocol").length },
     { tab: "budget", label: "Семейный бюджет", icon: <Wallet size={20} />, count: list("txn").length },
-    { tab: "contacts", label: "Контакты и визитки", icon: <Users size={20} />, count: list("contact").length },
     { tab: "notes", label: "Заметки", icon: <Mic size={20} />, count: list("note").length },
+    { tab: "help", label: "Что умеет система", icon: <HelpCircle size={20} />, count: "" },
   ];
 
   return (

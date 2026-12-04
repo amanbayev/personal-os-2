@@ -4,8 +4,24 @@ import { createContext, useContext } from "react";
 import type { DataOf, Item, Kind, Op } from "./types";
 
 export type Setup = { db: boolean; password: boolean; ai: boolean; stt: boolean };
-export type Tab = "today" | "mail" | "calendar" | "protocols" | "budget" | "contacts" | "notes" | "more";
-export const TABS: Tab[] = ["today", "mail", "calendar", "protocols", "budget", "contacts", "notes", "more"];
+export const TABS = [
+  "today",
+  "mail",
+  "calendar",
+  "tasks",
+  "projects",
+  "project",
+  "protocols",
+  "budget",
+  "contacts",
+  "contact",
+  "notes",
+  "feed",
+  "digest",
+  "help",
+  "more",
+] as const;
+export type Tab = (typeof TABS)[number];
 
 export type EditTarget = { kind: Exclude<Kind, "settings">; id?: string; preset?: Record<string, unknown> };
 
@@ -16,7 +32,11 @@ export type Store = {
   list: <K extends Kind>(kind: K) => Item<K>[];
   save: (ops: Op[]) => Promise<boolean>;
   edit: (target: EditTarget) => void;
-  go: (tab: Tab) => void;
+  /** The id in the address after the tab, for the contact and project pages. */
+  param: string;
+  go: (tab: Tab, param?: string) => void;
+  /** Open the note sheet, optionally with text already typed in. */
+  capture: (text?: string) => void;
   toast: (message: string, bad?: boolean) => void;
   logout: () => void;
 };

@@ -1,6 +1,6 @@
 "use client";
 
-import { Camera, Plus, Sparkles, Trash2 } from "lucide-react";
+import { Camera, Plus, Sparkles, Trash2, X } from "lucide-react";
 import { useRef, useState } from "react";
 import { api, nowStamp, postJson, shrinkImage, today, useStore } from "@/lib/client";
 import {
@@ -9,6 +9,12 @@ import {
   KIND_LABEL,
   MAIL_STATUS,
   MAIL_STATUS_LABEL,
+  PROJECT_STATUS,
+  PROJECT_STATUS_LABEL,
+  TASK_SIDES,
+  TASK_SIDE_LABEL,
+  TOUCH_CHANNELS,
+  TOUCH_CHANNEL_LABEL,
   newId,
   parseData,
   type AiCardResult,
@@ -24,6 +30,115 @@ type FormProps<K extends FormKind> = {
   set: (patch: Partial<DataOf<K>>) => void;
 };
 
+/** Suggest contacts whose name or company matches what is typed. */
+function useContactSearch(query: string, skip: string[] = []) {
+  const { list } = useStore();
+  const q = query.trim().toLowerCase();
+  if (q.length < 2) return [];
+  return list("contact")
+    .filter((c) => !skip.includes(c.id) && `${c.data.name} ${c.data.company}`.toLowerCase().includes(q))
+    .slice(0, 5);
+}
+
+/** One person: free text, tied to a contact when one is picked from the suggestions. */
+function PersonField({
+  label,
+  person,
+  contactId,
+  onChange,
+}: {
+  label: string;
+  person: string;
+  contactId: string;
+  onChange: (patch: { person: string; contactId: string }) => void;
+}) {
+  const found = useContactSearch(contactId ? "" : person);
+  return (
+    <div className="field">
+      <Input
+        label={label}
+        value={person}
+        placeholder="Имя"
+        onChange={(v) => onChange({ person: v, contactId: "" })}
+      />
+      {contactId ? (
+        <span className="hint">Связано с карточкой контакта.</span>
+      ) : (
+        found.length > 0 && (
+          <div className="choices">
+            {found.map((c) => (
+              <button
+                key={c.id}
+                type="button"
+                className="choice"
+                onClick={() => onChange({ person: c.data.name, contactId: c.id })}
+              >
+                {c.data.name}
+                {c.data.company ? `, ${c.data.company}` : ""}
+              </button>
+            ))}
+          </div>
+        )
+      )}
+    </div>
+  );
+}
+
+/** Several contacts linked to a record, so it shows up in their history. */
+function ContactsField({ value, onChange }: { value: string[]; onChange: (ids: string[]) => void }) {
+  const { list } = useStore();
+  const [q, setQ] = useState("");
+  const found = useContactSearch(q, value);
+  const chosen = list("contact").filter((c) => value.includes(c.id));
+  if (list("contact").length === 0) return null;
+  return (
+    <div className="field">
+      <span className="label">Контакты из вашей базы</span>
+      {chosen.length > 0 && (
+        <div className="choices">
+          {chosen.map((c) => (
+            <button
+              key={c.id}
+              type="button"
+              className="choice"
+              aria-pressed
+              aria-label={`Убрать: ${c.data.name}`}
+              onClick={() => onChange(value.filter((id) => id !== c.id))}
+            >
+              {c.data.name} <X size={14} />
+            </button>
+          ))}
+        </div>
+      )}
+      <input
+        className="input"
+        aria-label="Найти контакт"
+        placeholder="Найти по имени или компании"
+        value={q}
+        onChange={(e) => setQ(e.target.value)}
+      />
+      {found.length > 0 && (
+        <div className="choices">
+          {found.map((c) => (
+            <button
+              key={c.id}
+              type="button"
+              className="choice"
+              onClick={() => {
+                onChange([...value, c.id]);
+                setQ("");
+              }}
+            >
+              {c.data.name}
+              {c.data.company ? `, ${c.data.company}` : ""}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function MailForm({ value, set }: FormProps<"mail">) {
   const { setup, toast } = useStore();
   const [busy, setBusy] = useState(false);
@@ -32,11 +147,11 @@ function MailForm({ value, set }: FormProps<"mail">) {
     try {
       const r = await postJson<AiMailResult>("/api/ai", { mode: "mail", text: value.body, now: nowStamp() });
       set({
-        from: r.from ?? value.from,
-        subject: r.subject ?? value.subject,
-        receivedAt: r.receivedAt ?? value.receivedAt,
-        summary: r.summary,
-        dueDate: r.dueDate ?? value.dueDate,
+        from: r.from || value.from,
+        subject: r.subject || value.subject,
+        receivedAt: r.receivedAt || value.receivedAt,
+        summary: r.summary || value.summary,
+        dueDate: r.dueDate || value.dueDate,
         status: r.needsReply && value.status === "new" ? "reply" : value.status,
       });
     } catch (e) {
@@ -61,6 +176,7 @@ function MailForm({ value, set }: FormProps<"mail">) {
         </button>
       )}
       <Input label="От кого" value={value.from} onChange={(from) => set({ from })} />
+      <ContactsField value={value.contactIds} onChange={(contactIds) => set({ contactIds })} />
       <Input label="Тема" value={value.subject} onChange={(subject) => set({ subject })} />
       <Seg
         label="Что с письмом"
@@ -97,6 +213,7 @@ function EventForm({ value, set }: FormProps<"event">) {
       </div>
       <Input label="Где" value={value.location} onChange={(location) => set({ location })} />
       <Input label="Участники" value={value.people} onChange={(people) => set({ people })} />
+      <ContactsField value={value.contactIds} onChange={(contactIds) => set({ contactIds })} />
       <Input label="Заметки" rows={3} value={value.notes} onChange={(notes) => set({ notes })} />
     </>
   );
@@ -155,6 +272,7 @@ function ProtocolForm({ value, set }: FormProps<"protocol">) {
         />
       </div>
       <Input label="Участники" value={value.people} onChange={(people) => set({ people })} />
+      <ContactsField value={value.contactIds} onChange={(contactIds) => set({ contactIds })} />
       <Input label="Суть" rows={3} value={value.summary} onChange={(summary) => set({ summary })} />
 
       <div className="field">
@@ -186,7 +304,7 @@ function ProtocolForm({ value, set }: FormProps<"protocol">) {
       </div>
 
       <div className="field">
-        <span className="label">Поручения</span>
+        <span className="label">Поручения участникам</span>
         <div className="sublist">
           {actions.map((a, i) => {
             const patch = (p: Partial<(typeof actions)[number]>) =>
@@ -375,6 +493,99 @@ function ContactForm({ value, set }: FormProps<"contact">) {
   );
 }
 
+function TaskForm({ value, set }: FormProps<"task">) {
+  const { list } = useStore();
+  const projects = list("project").filter((p) => p.data.status !== "done" || p.id === value.projectId);
+  return (
+    <>
+      <Input label="Что нужно сделать" rows={2} value={value.text} onChange={(text) => set({ text })} />
+      <Seg
+        label="Кто кому должен"
+        options={TASK_SIDES.map((x) => [x, TASK_SIDE_LABEL[x]] as const)}
+        value={value.side}
+        onChange={(side) => set({ side })}
+      />
+      <PersonField
+        label={value.side === "me" ? "Кто ждёт" : "От кого жду"}
+        person={value.person}
+        contactId={value.contactId}
+        onChange={set}
+      />
+      <Input label="Срок" type="date" value={value.due} onChange={(due) => set({ due })} />
+      {projects.length > 0 && (
+        <div className="field">
+          <span className="label">Проект</span>
+          <div className="choices">
+            {projects.map((p) => (
+              <button
+                key={p.id}
+                type="button"
+                className="choice"
+                aria-pressed={value.projectId === p.id}
+                onClick={() => set({ projectId: value.projectId === p.id ? "" : p.id })}
+              >
+                {p.data.title}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+      <label className="check">
+        <input
+          type="checkbox"
+          checked={value.done}
+          onChange={(e) => set({ done: e.target.checked, doneAt: e.target.checked ? today() : "" })}
+        />
+        Выполнено
+      </label>
+      <Input label="Заметки" rows={3} value={value.notes} onChange={(notes) => set({ notes })} />
+    </>
+  );
+}
+
+function ProjectForm({ value, set }: FormProps<"project">) {
+  return (
+    <>
+      <Input label="Название" value={value.title} onChange={(title) => set({ title })} />
+      <Seg
+        label="Состояние"
+        options={PROJECT_STATUS.map((x) => [x, PROJECT_STATUS_LABEL[x]] as const)}
+        value={value.status}
+        onChange={(status) => set({ status })}
+      />
+      <Input label="Цель" rows={2} value={value.goal} onChange={(goal) => set({ goal })} />
+      <Input label="Срок" type="date" value={value.due} onChange={(due) => set({ due })} />
+      <Input label="Заметки" rows={4} value={value.notes} onChange={(notes) => set({ notes })} />
+    </>
+  );
+}
+
+function TouchForm({ value, set }: FormProps<"touch">) {
+  return (
+    <>
+      <PersonField label="С кем" person={value.person} contactId={value.contactId} onChange={set} />
+      <div className="field">
+        <span className="label">Как</span>
+        <div className="choices">
+          {TOUCH_CHANNELS.map((c) => (
+            <button
+              key={c}
+              type="button"
+              className="choice"
+              aria-pressed={value.channel === c}
+              onClick={() => set({ channel: c })}
+            >
+              {TOUCH_CHANNEL_LABEL[c]}
+            </button>
+          ))}
+        </div>
+      </div>
+      <Input label="Когда" type="date" value={value.date} onChange={(date) => set({ date })} />
+      <Input label="О чём говорили" rows={4} value={value.summary} onChange={(summary) => set({ summary })} />
+    </>
+  );
+}
+
 function NoteForm({ value, set }: FormProps<"note">) {
   return (
     <>
@@ -396,14 +607,18 @@ function NoteForm({ value, set }: FormProps<"note">) {
   );
 }
 
-const TITLE_FIELD: Record<FormKind, string> = {
-  mail: "subject",
-  event: "title",
-  date: "title",
-  protocol: "title",
-  txn: "amount",
-  contact: "name",
-  note: "text",
+/** A record can be saved once any of these fields is filled. */
+const REQUIRED: Record<FormKind, string[]> = {
+  mail: ["subject", "from"],
+  event: ["title"],
+  date: ["title"],
+  protocol: ["title"],
+  txn: ["amount"],
+  contact: ["name"],
+  task: ["text"],
+  project: ["title"],
+  touch: ["person", "summary"],
+  note: ["text"],
 };
 
 const PRESETS: Partial<Record<FormKind, () => Record<string, unknown>>> = {
@@ -411,6 +626,7 @@ const PRESETS: Partial<Record<FormKind, () => Record<string, unknown>>> = {
   event: () => ({ start: today() }),
   protocol: () => ({ date: today() }),
   txn: () => ({ date: today() }),
+  touch: () => ({ date: today() }),
 };
 
 export function blank<K extends FormKind>(kind: K, preset?: Record<string, unknown>): DataOf<K> {
@@ -436,7 +652,7 @@ export function Editor<K extends FormKind>({
   const [value, setValue] = useState<DataOf<K>>(initial);
   const [confirm, setConfirm] = useState(false);
   const set = (patch: Partial<DataOf<K>>) => setValue((v) => ({ ...v, ...patch }));
-  const filled = Boolean((value as Record<string, unknown>)[TITLE_FIELD[kind]]);
+  const filled = REQUIRED[kind].some((f) => Boolean((value as Record<string, unknown>)[f]));
   const props = { value, set } as unknown as { value: never; set: never };
 
   return (
@@ -474,6 +690,9 @@ export function Editor<K extends FormKind>({
         {kind === "protocol" && <ProtocolForm {...props} />}
         {kind === "txn" && <TxnForm {...props} />}
         {kind === "contact" && <ContactForm {...props} />}
+        {kind === "task" && <TaskForm {...props} />}
+        {kind === "project" && <ProjectForm {...props} />}
+        {kind === "touch" && <TouchForm {...props} />}
         {kind === "note" && <NoteForm {...props} />}
       </form>
     </Sheet>

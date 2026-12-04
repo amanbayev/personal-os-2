@@ -1,5 +1,5 @@
 import { guard } from "@/lib/auth";
-import { AiError, aiConfigured, extractNote, parseCard, parseMail } from "@/lib/ai";
+import { AiError, aiConfigured, extractNote, parseCard, parseMail, writeDigest } from "@/lib/ai";
 
 export const maxDuration = 120;
 
@@ -20,6 +20,10 @@ export async function POST(req: Request) {
       }
       const result = body.mode === "note" ? await extractNote(text, now) : await parseMail(text, now);
       return Response.json(result);
+    }
+    if (body.mode === "digest") {
+      if (!text || !now || text.length > 60_000) return Response.json({ error: "Нет данных." }, { status: 400 });
+      return Response.json(await writeDigest(text, body.period === "week" ? "week" : "day", now));
     }
     if (body.mode === "card") {
       const m = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec(String(body.image ?? ""));

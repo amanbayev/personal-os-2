@@ -12,9 +12,13 @@ import {
   type Store,
   type Tab,
 } from "@/lib/client";
+import { unlinkOps } from "@/lib/derive";
 import { SETTINGS_ID, parseData, type Item, type Kind, type Op } from "@/lib/types";
 import { Capture } from "./Capture";
+import { DigestView } from "./digest";
 import { Editor, blank } from "./forms";
+import { HelpView } from "./help";
+import { ContactPage, FeedView, ProjectPage, ProjectsView, TasksView } from "./people";
 import {
   BudgetView,
   CalendarView,
@@ -28,9 +32,21 @@ import {
 
 type State = { authed: boolean; setup: Setup };
 
-const tabFromHash = (): Tab => {
-  const h = window.location.hash.slice(1) as Tab;
-  return TABS.includes(h) ? h : "today";
+/** Records saved by an older version lack newer fields; fill them with defaults. */
+const tidy = (items: Item[]) =>
+  items.map((i) => {
+    try {
+      return { ...i, data: parseData(i.kind, i.data) } as Item;
+    } catch {
+      return i;
+    }
+  });
+
+const readHash = () => window.location.hash.slice(1);
+const parseRoute = (hash: string): { tab: Tab; param: string } => {
+  const [head, param = ""] = hash.split("/");
+  const tab = (TABS as readonly string[]).includes(head) ? (head as Tab) : "today";
+  return { tab, param };
 };
 const onHashChange = (notify: () => void) => {
   window.addEventListener("hashchange", notify);
@@ -41,9 +57,10 @@ export default function App() {
   const [state, setState] = useState<State | null>(null);
   const [failed, setFailed] = useState("");
   const [items, setItems] = useState<Item[] | null>(null);
-  const tab = useSyncExternalStore(onHashChange, tabFromHash, () => "today" as Tab);
+  const hash = useSyncExternalStore(onHashChange, readHash, () => "");
+  const { tab, param } = parseRoute(hash);
   const [editing, setEditing] = useState<EditTarget | null>(null);
-  const [capture, setCapture] = useState(false);
+  const [capture, setCapture] = useState<{ text: string } | null>(null);
   const [toast, setToast] = useState<{ message: string; bad: boolean } | null>(null);
 
   const showToast = useCallback((message: string, bad = false) => setToast({ message, bad }), []);
@@ -55,7 +72,7 @@ export default function App() {
 
   const loadItems = useCallback(async () => {
     const r = await api<{ items: Item[] }>("/api/items");
-    setItems(r.items);
+    setItems(tidy(r.items));
   }, []);
 
   const boot = useCallback(
@@ -64,7 +81,7 @@ export default function App() {
         .then(async (s) => {
           const loaded = s.authed && s.setup.db ? (await api<{ items: Item[] }>("/api/items")).items : null;
           setState(s);
-          setItems(loaded);
+          setItems(loaded && tidy(loaded));
         })
         .catch((e: Error) => setFailed(e.message)),
     [],
@@ -80,10 +97,11 @@ export default function App() {
     return () => window.removeEventListener("pos:signed-out", onSignedOut);
   }, [boot]);
 
-  const go = useCallback((next: Tab) => {
-    window.location.hash = next === "today" ? "" : next;
+  const go = useCallback((next: Tab, id = "") => {
+    window.location.hash = next === "today" ? "" : id ? `${next}/${id}` : next;
     window.scrollTo(0, 0);
   }, []);
+  const openCapture = useCallback((text = "") => setCapture({ text }), []);
 
   /** Show the change at once, then send it; on failure, reload the truth. */
   const save = useCallback(
@@ -134,7 +152,9 @@ export default function App() {
       list,
       save,
       edit: setEditing,
+      param,
       go,
+      capture: openCapture,
       toast: showToast,
       logout: async () => {
         await postJson("/api/logout", {}).catch(() => undefined);
@@ -142,7 +162,7 @@ export default function App() {
         setState((s) => (s ? { ...s, authed: false } : s));
       },
     };
-  }, [state, items, list, save, go, showToast]);
+  }, [state, items, list, save, param, go, openCapture, showToast]);
 
   if (failed) {
     return (
@@ -168,6 +188,7 @@ export default function App() {
 
   const editItem = editing?.id ? store.items.find((i) => i.id === editing.id) : undefined;
   const more = tab !== "today" && tab !== "mail" && tab !== "calendar";
+  const editingContact = editItem?.kind === "contact";
   const mailBadge = store.list("mail").filter((m) => m.data.status === "new" || m.data.status === "reply").length;
 
   return (
@@ -179,8 +200,15 @@ export default function App() {
         {tab === "protocols" && <ProtocolsView />}
         {tab === "budget" && <BudgetView />}
         {tab === "contacts" && <ContactsView />}
-        {tab === "notes" && <NotesView onCapture={() => setCapture(true)} />}
+        {tab === "notes" && <NotesView />}
         {tab === "more" && <MoreView />}
+        {tab === "tasks" && <TasksView />}
+        {tab === "projects" && <ProjectsView />}
+        {tab === "project" && <ProjectPage />}
+        {tab === "contact" && <ContactPage />}
+        {tab === "feed" && <FeedView />}
+        {tab === "digest" && <DigestView />}
+        {tab === "help" && <HelpView />}
       </main>
 
       <nav className="nav" aria-label="Разделы">
@@ -194,7 +222,7 @@ export default function App() {
             Почта
             {mailBadge > 0 && <span className="badge">{mailBadge}</span>}
           </button>
-          <button className="mic" aria-label="Новая заметка голосом" onClick={() => setCapture(true)}>
+          <button className="mic" aria-label="Новая заметка голосом" onClick={() => openCapture()}>
             <Mic size={28} />
           </button>
           <button className="tab" aria-current={tab === "calendar" ? "page" : undefined} onClick={() => go("calendar")}>
@@ -218,23 +246,26 @@ export default function App() {
           onSave={async (data) => {
             const id = editItem?.id ?? crypto.randomUUID();
             setEditing(null);
-            await save([{ op: "put", id, kind: editing.kind, data }]);
+            const saved = await save([{ op: "put", id, kind: editing.kind, data }]);
+            if (saved && !editItem && editing.kind === "contact") go("contact", id);
           }}
           onDelete={
             editItem
               ? async () => {
                   setEditing(null);
                   const cardId = editItem.kind === "contact" ? (editItem as Item<"contact">).data.cardId : "";
-                  if (await save([{ op: "del", id: editItem.id }])) {
+                  if (await save([{ op: "del", id: editItem.id }, ...unlinkOps(editItem, store.items)])) {
                     if (cardId) void api(`/api/files/${cardId}`, { method: "DELETE" }).catch(() => undefined);
                     showToast("Удалено");
+                    if (editingContact) go("contacts");
+                    if (editItem.kind === "project") go("projects");
                   }
                 }
               : undefined
           }
         />
       )}
-      {capture && <Capture onClose={() => setCapture(false)} />}
+      {capture && <Capture initialText={capture.text} onClose={() => setCapture(null)} />}
       {toast && (
         <div className={`toast ${toast.bad ? "bad" : ""}`} role="status">
           {toast.message}
