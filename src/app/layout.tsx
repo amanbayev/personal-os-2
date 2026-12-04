@@ -1,11 +1,11 @@
 import type { Metadata, Viewport } from "next";
-import { Golos_Text, Unbounded } from "next/font/google";
+import { Onest, Sofia_Sans_Condensed } from "next/font/google";
 import "./globals.css";
 
-const body = Golos_Text({ subsets: ["cyrillic", "latin"], variable: "--font-body", display: "swap" });
-const display = Unbounded({
+const body = Onest({ subsets: ["cyrillic", "latin"], variable: "--font-body", display: "swap" });
+const display = Sofia_Sans_Condensed({
   subsets: ["cyrillic", "latin"],
-  weight: ["600"],
+  weight: ["600", "700", "800"],
   variable: "--font-display",
   display: "swap",
 });
@@ -22,8 +22,8 @@ export const viewport: Viewport = {
   initialScale: 1,
   viewportFit: "cover",
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#eef0f4" },
-    { media: "(prefers-color-scheme: dark)", color: "#0c0f15" },
+    { media: "(prefers-color-scheme: light)", color: "#f1f4ef" },
+    { media: "(prefers-color-scheme: dark)", color: "#0c1614" },
   ],
 };
 

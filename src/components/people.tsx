@@ -1,11 +1,16 @@
 "use client";
 
-import { ChevronLeft, ChevronRight, MessageCircle, Pencil, Phone, Plus } from "lucide-react";
+import { ChevronLeft, ChevronRight, Link2, MessageCircle, Pencil, Phone, Plus } from "lucide-react";
 import { useMemo, useState } from "react";
 import { fmtDay, fmtShort, inDays, today, useStore, type Tab } from "@/lib/client";
 import { momentsWith, rhythm, tasksWith } from "@/lib/derive";
 import { PROJECT_STATUS_LABEL, TASK_SIDE_LABEL, type Item } from "@/lib/types";
-import { Empty, Head, Seg } from "./ui";
+import { Empty, Head, Seg, Sheet, Switch } from "./ui";
+
+const WORK = [
+  ["tasks", "Поручения"],
+  ["projects", "Проекты"],
+] as const;
 
 const byDue = (a: Item<"task">, b: Item<"task">) => (a.data.due || "9999").localeCompare(b.data.due || "9999");
 
@@ -83,6 +88,7 @@ export function TasksView() {
           <Plus size={16} /> Поручение
         </button>
       </Head>
+      <Switch options={WORK} value="tasks" onGo={go} />
       <Seg
         options={[
           ["me", `Ждут от меня${mine.length ? ` · ${mine.length}` : ""}`],
@@ -141,6 +147,7 @@ export function ProjectsView() {
           <Plus size={16} /> Проект
         </button>
       </Head>
+      <Switch options={WORK} value="projects" onGo={go} />
       {projects.length === 0 ? (
         <Empty title="Проектов пока нет">
           Добавьте проект кнопкой сверху или продиктуйте: «Заведи проект Запуск склада».
@@ -250,18 +257,26 @@ export function ProjectPage() {
 /* ---------- Everyone: one feed of meetings, calls, mail ---------- */
 
 export function FeedView() {
-  const { items, edit } = useStore();
+  const { items, edit, go } = useStore();
   const t = today();
   const [filter, setFilter] = useState<"all" | "touch" | "event" | "mail" | "protocol">("all");
   const all = useMemo(() => momentsWith(null, items), [items]);
   const shown = all.filter((m) => m.day <= t && (filter === "all" || m.kind === filter)).slice(0, 200);
   return (
     <>
-      <Head title="Лента" sub="Встречи, звонки и переписка">
+      <Head title="Люди" sub="Встречи, звонки и переписка">
         <button className="btn primary small" onClick={() => edit({ kind: "touch" })}>
           <Plus size={16} /> Общение
         </button>
       </Head>
+      <Switch
+        options={[
+          ["contacts", "Контакты"],
+          ["feed", "Лента общения"],
+        ]}
+        value="feed"
+        onGo={go}
+      />
       <Seg
         options={[
           ["all", "Всё"],
@@ -299,7 +314,8 @@ export function FeedView() {
 /* ---------- One contact: what is owed both ways, and the history ---------- */
 
 export function ContactPage() {
-  const { list, items, edit, param } = useStore();
+  const { list, items, edit, save, toast, param } = useStore();
+  const [attach, setAttach] = useState(false);
   const contact = list("contact").find((c) => c.id === param);
   const t = today();
   const moments = useMemo(() => (contact ? momentsWith(contact, items) : []), [contact, items]);
@@ -319,6 +335,12 @@ export function ContactPage() {
   const closed = tasks.filter((x) => x.data.done).length;
   const phone = d.phone.split(",")[0].trim();
   const who = { person: d.name, contactId: contact.id };
+  const coming = moments.filter((m) => m.day > t).reverse();
+  const tied = new Set(moments.map((m) => m.id));
+  const loose = list("event")
+    .filter((e) => e.data.start && !tied.has(e.id))
+    .sort((a, b) => b.data.start.localeCompare(a.data.start))
+    .slice(0, 30);
 
   return (
     <>
@@ -370,7 +392,57 @@ export function ContactPage() {
         >
           <Plus size={16} /> Встреча
         </button>
+        {loose.length > 0 && (
+          <button className="btn small" onClick={() => setAttach(true)}>
+            <Link2 size={16} /> Привязать встречу
+          </button>
+        )}
       </div>
+
+      {coming.length > 0 && (
+        <section className="section">
+          <h2 className="section-title">Впереди</h2>
+          <div className="list">
+            {coming.map((m) => (
+              <button key={m.key} className="row" onClick={() => edit({ kind: m.kind, id: m.id })}>
+                <span className="stripe accent" />
+                <span className="row-time date">{fmtShort(m.day)}</span>
+                <span className="row-main">
+                  <span className="row-title">{m.title}</span>
+                  <span className="row-sub">{[m.label, m.sub].filter(Boolean).join(" · ")}</span>
+                </span>
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {attach && (
+        <Sheet title="Привязать встречу" onClose={() => setAttach(false)}>
+          <p className="hint" style={{ marginBottom: 10 }}>
+            Встреча появится в ленте этого человека, а он — в карточке встречи.
+          </p>
+          <div className="list">
+            {loose.map((e) => (
+              <button
+                key={e.id}
+                className="row"
+                onClick={async () => {
+                  setAttach(false);
+                  const data = { ...e.data, contactIds: [...e.data.contactIds, contact.id] };
+                  if (await save([{ op: "put", id: e.id, kind: "event", data }])) toast("Встреча привязана");
+                }}
+              >
+                <span className="row-time date">{fmtShort(e.data.start.slice(0, 10))}</span>
+                <span className="row-main">
+                  <span className="row-title">{e.data.title}</span>
+                  <span className="row-sub">{[e.data.location, e.data.people].filter(Boolean).join(" · ")}</span>
+                </span>
+              </button>
+            ))}
+          </div>
+        </Sheet>
+      )}
 
       {mine.length > 0 && (
         <section className="section">
@@ -409,22 +481,23 @@ export function ContactPage() {
           <span>Лента</span>
           <span>{r.total ? `всего ${r.total}` : ""}</span>
         </h2>
-        {moments.length === 0 ? (
+        {moments.every((m) => m.day > t) ? (
           <Empty title="Истории пока нет">
             Сюда попадут встречи, письма, протоколы и звонки с этим человеком. Продиктуйте: «Созвонился с {d.name.split(" ")[0]}, обсудили…»
           </Empty>
         ) : (
           <div className="list">
-            {moments.map((m) => (
-              <button key={m.key} className="row" onClick={() => edit({ kind: m.kind, id: m.id })}>
-                <span className="row-time date">{fmtShort(m.day)}</span>
-                <span className="row-main">
-                  <span className="row-title">{m.title}</span>
-                  <span className="row-sub">{[m.label, m.sub].filter(Boolean).join(" · ")}</span>
-                </span>
-                {m.day > t && <span className="chip accent">впереди</span>}
-              </button>
-            ))}
+            {moments
+              .filter((m) => m.day <= t)
+              .map((m) => (
+                <button key={m.key} className="row" onClick={() => edit({ kind: m.kind, id: m.id })}>
+                  <span className="row-time date">{fmtShort(m.day)}</span>
+                  <span className="row-main">
+                    <span className="row-title">{m.title}</span>
+                    <span className="row-sub">{[m.label, m.sub].filter(Boolean).join(" · ")}</span>
+                  </span>
+                </button>
+              ))}
           </div>
         )}
       </section>

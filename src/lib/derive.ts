@@ -83,6 +83,15 @@ export function momentsWith(contact: Item<"contact"> | null, items: Item[]): Mom
   return out.sort((a, b) => b.day.localeCompare(a.day));
 }
 
+/** Names of everyone on a meeting: the typed list plus linked contacts it does not already name. */
+export function peopleOn(data: { people: string; contactIds: string[] }, items: Item[]) {
+  const typed = data.people.toLowerCase();
+  const extra = of(items, "contact")
+    .filter((c) => data.contactIds.includes(c.id) && !typed.includes(c.data.name.trim().toLowerCase()))
+    .map((c) => c.data.name);
+  return [data.people, ...extra].filter(Boolean).join(", ");
+}
+
 export function tasksWith(contact: Item<"contact">, items: Item[]) {
   return of(items, "task").filter((x) => linked(contact, x.data.contactId, x.data.person));
 }

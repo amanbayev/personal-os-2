@@ -1,8 +1,8 @@
 "use client";
 
 import { Camera, Plus, Sparkles, Trash2, X } from "lucide-react";
-import { useRef, useState } from "react";
-import { api, nowStamp, postJson, shrinkImage, today, useStore } from "@/lib/client";
+import { createContext, useContext, useRef, useState } from "react";
+import { api, nowStamp, postJson, shrinkImage, today, useStore, type Tab } from "@/lib/client";
 import {
   DATE_TYPES,
   DATE_TYPE_LABEL,
@@ -29,6 +29,9 @@ type FormProps<K extends FormKind> = {
   value: DataOf<K>;
   set: (patch: Partial<DataOf<K>>) => void;
 };
+
+/** Lets a field inside the editor save the record and jump to another page. */
+const LeaveContext = createContext<((to: Tab, id: string) => void) | null>(null);
 
 /** Suggest contacts whose name or company matches what is typed. */
 function useContactSearch(query: string, skip: string[] = []) {
@@ -90,30 +93,35 @@ function ContactsField({ value, onChange }: { value: string[]; onChange: (ids: s
   const [q, setQ] = useState("");
   const found = useContactSearch(q, value);
   const chosen = list("contact").filter((c) => value.includes(c.id));
+  const leave = useContext(LeaveContext);
   if (list("contact").length === 0) return null;
   return (
     <div className="field">
-      <span className="label">Контакты из вашей базы</span>
+      <span className="label">Связанные люди</span>
       {chosen.length > 0 && (
-        <div className="choices">
+        <div className="who">
           {chosen.map((c) => (
-            <button
-              key={c.id}
-              type="button"
-              className="choice"
-              aria-pressed
-              aria-label={`Убрать: ${c.data.name}`}
-              onClick={() => onChange(value.filter((id) => id !== c.id))}
-            >
-              {c.data.name} <X size={14} />
-            </button>
+            <div className="who-row" key={c.id}>
+              <button type="button" disabled={!leave} onClick={() => leave?.("contact", c.id)}>
+                {c.data.name}
+                <small>{[c.data.company, c.data.position].filter(Boolean).join(", ") || "Открыть карточку"}</small>
+              </button>
+              <button
+                type="button"
+                className="icon-btn"
+                aria-label={`Отвязать: ${c.data.name}`}
+                onClick={() => onChange(value.filter((id) => id !== c.id))}
+              >
+                <X size={18} />
+              </button>
+            </div>
           ))}
         </div>
       )}
       <input
         className="input"
         aria-label="Найти контакт"
-        placeholder="Найти по имени или компании"
+        placeholder="Привязать: имя или компания"
         value={q}
         onChange={(e) => setQ(e.target.value)}
       />
@@ -641,6 +649,7 @@ export function Editor<K extends FormKind>({
   onSave,
   onDelete,
   onClose,
+  onLeave,
 }: {
   kind: K;
   initial: DataOf<K>;
@@ -648,12 +657,18 @@ export function Editor<K extends FormKind>({
   onSave: (data: DataOf<K>) => void;
   onDelete?: () => void;
   onClose: () => void;
+  /** Go to another page; unsaved changes are saved first. */
+  onLeave?: (to: Tab, id: string) => void;
 }) {
   const [value, setValue] = useState<DataOf<K>>(initial);
   const [confirm, setConfirm] = useState(false);
   const set = (patch: Partial<DataOf<K>>) => setValue((v) => ({ ...v, ...patch }));
   const filled = REQUIRED[kind].some((f) => Boolean((value as Record<string, unknown>)[f]));
   const props = { value, set } as unknown as { value: never; set: never };
+  const leave = (to: Tab, id: string) => {
+    if (value !== initial && filled) onSave(value);
+    onLeave?.(to, id);
+  };
 
   return (
     <Sheet
@@ -683,6 +698,7 @@ export function Editor<K extends FormKind>({
         )
       }
     >
+      <LeaveContext.Provider value={onLeave ? leave : null}>
       <form className="form" onSubmit={(e) => e.preventDefault()}>
         {kind === "mail" && <MailForm {...props} />}
         {kind === "event" && <EventForm {...props} />}
@@ -695,6 +711,7 @@ export function Editor<K extends FormKind>({
         {kind === "touch" && <TouchForm {...props} />}
         {kind === "note" && <NoteForm {...props} />}
       </form>
+      </LeaveContext.Provider>
     </Sheet>
   );
 }

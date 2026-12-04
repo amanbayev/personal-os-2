@@ -1,6 +1,6 @@
 "use client";
 
-import { CalendarDays, LayoutGrid, Mail, Mic, Sun } from "lucide-react";
+import { CalendarDays, LayoutGrid, ListChecks, Mic, Sun, Users } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import {
   StoreContext,
@@ -48,6 +48,14 @@ const parseRoute = (hash: string): { tab: Tab; param: string } => {
   const tab = (TABS as readonly string[]).includes(head) ? (head as Tab) : "today";
   return { tab, param };
 };
+const NAV: { tab: Tab; label: string; icon: React.ReactNode; match: Tab[] }[] = [
+  { tab: "today", label: "Сегодня", icon: <Sun size={22} />, match: ["today", "digest"] },
+  { tab: "tasks", label: "Дела", icon: <ListChecks size={22} />, match: ["tasks", "projects", "project"] },
+  { tab: "calendar", label: "Календарь", icon: <CalendarDays size={22} />, match: ["calendar"] },
+  { tab: "contacts", label: "Люди", icon: <Users size={22} />, match: ["contacts", "contact", "feed"] },
+  { tab: "more", label: "Ещё", icon: <LayoutGrid size={22} />, match: ["more", "mail", "protocols", "budget", "notes", "help"] },
+];
+
 const onHashChange = (notify: () => void) => {
   window.addEventListener("hashchange", notify);
   return () => window.removeEventListener("hashchange", notify);
@@ -58,7 +66,9 @@ export default function App() {
   const [failed, setFailed] = useState("");
   const [items, setItems] = useState<Item[] | null>(null);
   const hash = useSyncExternalStore(onHashChange, readHash, () => "");
-  const { tab, param } = parseRoute(hash);
+  const route = useMemo(() => parseRoute(hash), [hash]);
+  const tab = route.tab;
+  const param = route.param;
   const [editing, setEditing] = useState<EditTarget | null>(null);
   const [capture, setCapture] = useState<{ text: string } | null>(null);
   const [toast, setToast] = useState<{ message: string; bad: boolean } | null>(null);
@@ -187,7 +197,6 @@ export default function App() {
   if (!store) return <Splash />;
 
   const editItem = editing?.id ? store.items.find((i) => i.id === editing.id) : undefined;
-  const more = tab !== "today" && tab !== "mail" && tab !== "calendar";
   const editingContact = editItem?.kind === "contact";
   const mailBadge = store.list("mail").filter((m) => m.data.status === "new" || m.data.status === "reply").length;
 
@@ -213,28 +222,23 @@ export default function App() {
 
       <nav className="nav" aria-label="Разделы">
         <div className="nav-inner">
-          <button className="tab" aria-current={tab === "today" ? "page" : undefined} onClick={() => go("today")}>
-            <Sun size={22} />
-            Сегодня
-          </button>
-          <button className="tab" aria-current={tab === "mail" ? "page" : undefined} onClick={() => go("mail")}>
-            <Mail size={22} />
-            Почта
-            {mailBadge > 0 && <span className="badge">{mailBadge}</span>}
-          </button>
-          <button className="mic" aria-label="Новая заметка голосом" onClick={() => openCapture()}>
-            <Mic size={28} />
-          </button>
-          <button className="tab" aria-current={tab === "calendar" ? "page" : undefined} onClick={() => go("calendar")}>
-            <CalendarDays size={22} />
-            Календарь
-          </button>
-          <button className="tab" aria-current={more ? "page" : undefined} onClick={() => go("more")}>
-            <LayoutGrid size={22} />
-            Ещё
-          </button>
+          {NAV.map((n) => (
+            <button
+              key={n.tab}
+              className="tab"
+              aria-current={n.match.includes(tab) ? "page" : undefined}
+              onClick={() => go(n.tab)}
+            >
+              {n.icon}
+              {n.label}
+              {n.tab === "more" && mailBadge > 0 && <span className="badge">{mailBadge}</span>}
+            </button>
+          ))}
         </div>
       </nav>
+      <button className="mic" aria-label="Новая заметка голосом" onClick={() => openCapture()}>
+        <Mic size={28} />
+      </button>
 
       {editing && (
         <Editor
@@ -243,6 +247,10 @@ export default function App() {
           initial={(editItem ? editItem.data : blank(editing.kind, editing.preset)) as never}
           isNew={!editItem}
           onClose={() => setEditing(null)}
+          onLeave={(to, id) => {
+            setEditing(null);
+            go(to, id);
+          }}
           onSave={async (data) => {
             const id = editItem?.id ?? crypto.randomUUID();
             setEditing(null);

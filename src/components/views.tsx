@@ -17,7 +17,6 @@ import {
   Plus,
   Search,
   Sigma,
-  Users,
   Wallet,
 } from "lucide-react";
 import { useMemo, useState } from "react";
@@ -39,7 +38,7 @@ import {
   ymd,
   type Tab,
 } from "@/lib/client";
-import { momentsWith, rhythm } from "@/lib/derive";
+import { momentsWith, peopleOn, rhythm } from "@/lib/derive";
 import {
   DATE_TYPE_LABEL,
   MAIL_STATUS_LABEL,
@@ -49,7 +48,7 @@ import {
   type Item,
   type Kind,
 } from "@/lib/types";
-import { Empty, Head, Input, Seg } from "./ui";
+import { Empty, Head, Input, Seg, Switch } from "./ui";
 
 type Tone = "" | "bad" | "warn" | "accent" | "good";
 type Entry = {
@@ -65,7 +64,7 @@ type Entry = {
 
 /** Everything with a date on it, from every section, as one flat agenda. */
 function useAgenda(): Entry[] {
-  const { list } = useStore();
+  const { list, items } = useStore();
   return useMemo(() => {
     const t = today();
     const out: Entry[] = [];
@@ -76,7 +75,7 @@ function useAgenda(): Entry[] {
         day: e.data.start.slice(0, 10),
         time: fmtTime(e.data.start),
         title: e.data.title,
-        sub: [e.data.location, e.data.people].filter(Boolean).join(" · "),
+        sub: [e.data.location, peopleOn(e.data, items)].filter(Boolean).join(" · "),
         tone: "accent",
         kind: "event",
         id: e.id,
@@ -150,7 +149,7 @@ function useAgenda(): Entry[] {
       });
     }
     return out.sort((a, b) => (a.day + (a.time || "99")).localeCompare(b.day + (b.time || "99")));
-  }, [list]);
+  }, [list, items]);
 }
 
 function AgendaRow({ e, late }: { e: Entry; late?: boolean }) {
@@ -169,34 +168,34 @@ function AgendaRow({ e, late }: { e: Entry; late?: boolean }) {
 }
 
 const monthOf = (day: string) => day.slice(0, 7);
-const monthSpend = (txns: Item<"txn">[], ym: string) =>
-  txns.filter((x) => x.data.type === "expense" && monthOf(x.data.date) === ym).reduce((s, x) => s + x.data.amount, 0);
-
 export function TodayView() {
-  const { list, go, settings, setup } = useStore();
+  const { list, go, setup } = useStore();
   const agenda = useAgenda();
   const t = today();
   const horizon = addDays(t, 7);
   const late = agenda.filter((e) => e.day < t && e.kind !== "event" && e.kind !== "date");
   const ahead = agenda.filter((e) => e.day >= t && e.day <= horizon);
   const days = [...new Set(ahead.map((e) => e.day))];
-  const mailOpen = list("mail").filter((m) => m.data.status === "new" || m.data.status === "reply").length;
   const meetings = agenda.filter((e) => e.kind === "event" && e.day === t).length;
-  const tasks = list("task").filter((x) => !x.data.done && x.data.side === "me").length;
-  const waiting = list("task").filter((x) => !x.data.done && x.data.side === "them").length;
-  const spent = monthSpend(list("txn"), monthOf(t));
+  const open = list("task").filter((x) => !x.data.done);
+  const mine = open.filter((x) => x.data.side === "me");
+  const lateMine = mine.filter((x) => x.data.due && x.data.due < t).length;
+  const waiting = open.filter((x) => x.data.side === "them").length;
+  const projects = list("project").filter((p) => p.data.status === "active").length;
+  const week = Array.from({ length: 7 }, (_, i) => addDays(t, i - ((parseDay(t).getDay() + 6) % 7)));
 
-  const tiles: { tab: Tab; label: string; icon: React.ReactNode; value: string; note?: string; alert?: boolean }[] = [
-    { tab: "mail", label: "Почта", icon: <Mail size={15} />, value: String(mailOpen), note: "ждут вас", alert: mailOpen > 0 },
-    { tab: "calendar", label: "Встречи", icon: <CalendarDays size={15} />, value: String(meetings), note: "сегодня" },
+  const tiles: { tab: Tab; label: string; icon: React.ReactNode; value: string; note?: string; lead?: boolean }[] = [
     {
       tab: "tasks",
-      label: "Поручения",
+      label: "Ждут от меня",
       icon: <ListChecks size={15} />,
-      value: String(tasks),
-      note: waiting ? `ждут от меня · я жду ${waiting}` : "ждут от меня",
+      value: String(mine.length),
+      note: lateMine ? `просрочено ${lateMine}` : undefined,
+      lead: true,
     },
-    { tab: "budget", label: "Расходы за месяц", icon: <Wallet size={15} />, value: fmtMoney(Math.round(spent), settings.currency) },
+    { tab: "tasks", label: "Я жду от других", icon: <Handshake size={15} />, value: String(waiting) },
+    { tab: "calendar", label: "Встречи сегодня", icon: <CalendarDays size={15} />, value: String(meetings) },
+    { tab: "projects", label: "Проекты в работе", icon: <FolderKanban size={15} />, value: String(projects) },
   ];
 
   return (
@@ -206,9 +205,23 @@ export function TodayView() {
           <Sigma size={16} /> Итоги
         </button>
       </Head>
+      <div className="week">
+        {week.map((day) => (
+          <button
+            key={day}
+            className={`${day === t ? "now" : ""} ${agenda.some((e) => e.day === day) ? "busy" : ""}`}
+            aria-label={fmtDay(day)}
+            onClick={() => go("calendar")}
+          >
+            {DOW[(parseDay(day).getDay() + 6) % 7]}
+            <b>{Number(day.slice(8))}</b>
+            <i />
+          </button>
+        ))}
+      </div>
       <div className="tiles">
         {tiles.map((x) => (
-          <button key={x.tab} className={`tile ${x.alert ? "alert" : ""}`} onClick={() => go(x.tab)}>
+          <button key={x.label} className={`tile ${x.lead ? "lead-tile" : ""}`} onClick={() => go(x.tab)}>
             <span className="tile-label">
               {x.icon}
               {x.label}
@@ -333,7 +346,7 @@ export function MailView() {
 const DOW = ["пн", "вт", "ср", "чт", "пт", "сб", "вс"];
 
 export function CalendarView() {
-  const { list, edit } = useStore();
+  const { list, items, edit } = useStore();
   const t = today();
   const [month, setMonth] = useState(monthOf(t));
   const [picked, setPicked] = useState(t);
@@ -439,7 +452,9 @@ export function CalendarView() {
                 <span className={`row-time ${fmtTime(e.data.start) ? "" : "none"}`}>{fmtTime(e.data.start) || "—"}</span>
                 <span className="row-main">
                   <span className="row-title">{e.data.title}</span>
-                  <span className="row-sub">{[e.data.location, e.data.people].filter(Boolean).join(" · ")}</span>
+                  <span className="row-sub">
+                    {[e.data.location, peopleOn(e.data, items)].filter(Boolean).join(" · ")}
+                  </span>
                 </span>
                 {e.data.end && <span className="row-side">до {fmtTime(e.data.end)}</span>}
               </button>
@@ -733,11 +748,19 @@ export function ContactsView() {
     );
   return (
     <>
-      <Head title="Контакты" sub="Люди и визитки">
+      <Head title="Люди" sub="Контакты и визитки">
         <button className="btn primary small" onClick={() => edit({ kind: "contact" })}>
           <Plus size={16} /> Контакт
         </button>
       </Head>
+      <Switch
+        options={[
+          ["contacts", "Контакты"],
+          ["feed", "Лента общения"],
+        ]}
+        value="contacts"
+        onGo={go}
+      />
       <div className="search">
         <Search size={18} />
         <input
@@ -868,12 +891,9 @@ export function MoreView() {
     URL.revokeObjectURL(a.href);
   };
 
-  const openTasks = list("task").filter((x) => !x.data.done).length;
+  const mailOpen = list("mail").filter((m) => m.data.status === "new" || m.data.status === "reply").length;
   const links: { tab: Tab; label: string; icon: React.ReactNode; count: number | "" }[] = [
-    { tab: "tasks", label: "Поручения", icon: <ListChecks size={20} />, count: openTasks },
-    { tab: "projects", label: "Проекты", icon: <FolderKanban size={20} />, count: list("project").length },
-    { tab: "contacts", label: "Контакты и визитки", icon: <Users size={20} />, count: list("contact").length },
-    { tab: "feed", label: "Лента общения", icon: <Handshake size={20} />, count: "" },
+    { tab: "mail", label: "Почта", icon: <Mail size={20} />, count: mailOpen },
     { tab: "digest", label: "Итоги дня и недели", icon: <Sigma size={20} />, count: "" },
     { tab: "protocols", label: "Протоколы и решения", icon: <FileText size={20} />, count: list("protocol").length },
     { tab: "budget", label: "Семейный бюджет", icon: <Wallet size={20} />, count: list("txn").length },

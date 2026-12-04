@@ -111,6 +111,23 @@ export function Seg<T extends string>({
   );
 }
 
+/** Two sibling screens under one tab: a switch that changes the page. */
+export function Switch<T extends string>({
+  options,
+  value,
+  onGo,
+}: {
+  options: readonly (readonly [T, string])[];
+  value: T;
+  onGo: (v: T) => void;
+}) {
+  return (
+    <div style={{ marginBottom: 14 }}>
+      <Seg options={options} value={value} onChange={(v) => v !== value && onGo(v)} />
+    </div>
+  );
+}
+
 export function Empty({ title, children }: { title: string; children?: ReactNode }) {
   return (
     <div className="empty">
