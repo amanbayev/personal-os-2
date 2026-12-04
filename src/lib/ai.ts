@@ -79,8 +79,17 @@ async function ask<S extends z.ZodType>(
   schema: S,
   content: Anthropic.Beta.BetaContentBlockParam[],
   effort: Effort,
+  /** The API cannot compile the largest schema, so that one is checked here instead. */
+  loose = false,
 ): Promise<z.infer<S>> {
   const client = new Anthropic();
+  if (loose) {
+    try {
+      return await askLoose(client, schema, content, effort);
+    } catch (e) {
+      fail(e);
+    }
+  }
   try {
     const res = await client.beta.messages.parse({
       model: MODEL(),
@@ -195,7 +204,7 @@ How to answer:
 - summary is one or two sentences in Russian about what the note was.
 - Write field values in the language the note uses.`;
 
-  const out = await ask(AiNoteResult, [{ type: "text", text: prompt }], "medium");
+  const out = await ask(AiNoteResult, [{ type: "text", text: prompt }], "medium", true);
   // Ids the model returns must point at real records of the right kind.
   const is = (id: unknown, kind: string) => typeof id === "string" && ctx.ids.get(id) === kind;
   const actions = out.actions
