@@ -1,8 +1,25 @@
 "use client";
 
-import { ChevronLeft, ChevronRight, Link2, MessageCircle, Pencil, Phone, Plus } from "lucide-react";
+import {
+  ChevronLeft,
+  ChevronRight,
+  Download,
+  Link2,
+  MessageCircle,
+  Pencil,
+  Phone,
+  Plus,
+} from "lucide-react";
 import { useMemo, useState } from "react";
-import { fmtDay, fmtShort, inDays, today, useStore, type Tab } from "@/lib/client";
+import {
+  downloadVCard,
+  fmtDay,
+  fmtShort,
+  inDays,
+  today,
+  useStore,
+  type Tab,
+} from "@/lib/client";
 import { momentsWith, rhythm, tasksWith } from "@/lib/derive";
 import { PROJECT_STATUS_LABEL, TASK_SIDE_LABEL, type Item } from "@/lib/types";
 import { Empty, Head, Seg, Sheet, Switch } from "./ui";
@@ -12,7 +29,8 @@ const WORK = [
   ["projects", "Проекты"],
 ] as const;
 
-const byDue = (a: Item<"task">, b: Item<"task">) => (a.data.due || "9999").localeCompare(b.data.due || "9999");
+const byDue = (a: Item<"task">, b: Item<"task">) =>
+  (a.data.due || "9999").localeCompare(b.data.due || "9999");
 
 function Back({ to, label }: { to: Tab; label: string }) {
   const { go } = useStore();
@@ -24,13 +42,28 @@ function Back({ to, label }: { to: Tab; label: string }) {
 }
 
 /** One task: tick it off in place, or open it. */
-export function TaskRow({ task, hide }: { task: Item<"task">; hide?: "person" | "project" }) {
+export function TaskRow({
+  task,
+  hide,
+}: {
+  task: Item<"task">;
+  hide?: "person" | "project";
+}) {
   const { edit, save, list } = useStore();
   const t = today();
   const d = task.data;
-  const project = d.projectId ? list("project").find((p) => p.id === d.projectId)?.data.title : "";
+  const project = d.projectId
+    ? list("project").find((p) => p.id === d.projectId)?.data.title
+    : "";
   const toggle = () =>
-    save([{ op: "put", id: task.id, kind: "task", data: { ...d, done: !d.done, doneAt: d.done ? "" : t } }]);
+    save([
+      {
+        op: "put",
+        id: task.id,
+        kind: "task",
+        data: { ...d, done: !d.done, doneAt: d.done ? "" : t },
+      },
+    ]);
   return (
     <div className="row">
       <input
@@ -40,13 +73,26 @@ export function TaskRow({ task, hide }: { task: Item<"task">; hide?: "person" | 
         checked={d.done}
         onChange={toggle}
       />
-      <button className="row-main" style={{ textAlign: "left" }} onClick={() => edit({ kind: "task", id: task.id })}>
-        <span className={`row-title ${d.done ? "done" : ""}`} style={{ display: "block" }}>
+      <button
+        className="row-main"
+        style={{ textAlign: "left" }}
+        onClick={() => edit({ kind: "task", id: task.id })}
+      >
+        <span
+          className={`row-title ${d.done ? "done" : ""}`}
+          style={{ display: "block" }}
+        >
           {d.text}
         </span>
         <span className="row-sub">
           {[
-            hide === "person" ? "" : d.person ? `${d.side === "me" ? "ждёт" : "от:"} ${d.person}` : d.side === "them" ? TASK_SIDE_LABEL.them : "",
+            hide === "person"
+              ? ""
+              : d.person
+                ? `${d.side === "me" ? "ждёт" : "от:"} ${d.person}`
+                : d.side === "them"
+                  ? TASK_SIDE_LABEL.them
+                  : "",
             hide === "project" ? "" : project,
           ]
             .filter(Boolean)
@@ -55,7 +101,11 @@ export function TaskRow({ task, hide }: { task: Item<"task">; hide?: "person" | 
       </button>
       {d.done
         ? d.doneAt && <span className="chip good">{fmtShort(d.doneAt)}</span>
-        : d.due && <span className={`chip ${d.due < t ? "bad" : ""}`}>{fmtShort(d.due)}</span>}
+        : d.due && (
+            <span className={`chip ${d.due < t ? "bad" : ""}`}>
+              {fmtShort(d.due)}
+            </span>
+          )}
     </div>
   );
 }
@@ -76,14 +126,22 @@ export function TasksView() {
           .sort((a, b) => b.data.doneAt.localeCompare(a.data.doneAt))
           .slice(0, 100)
       : (filter === "me" ? mine : theirs).sort(byDue);
-  const inProtocols = list("protocol").reduce((s, p) => s + p.data.actions.filter((a) => !a.done).length, 0);
+  const inProtocols = list("protocol").reduce(
+    (s, p) => s + p.data.actions.filter((a) => !a.done).length,
+    0,
+  );
 
   return (
     <>
       <Head title="Поручения" sub="Что ждут от вас и чего ждёте вы">
         <button
           className="btn primary small"
-          onClick={() => edit({ kind: "task", preset: { side: filter === "them" ? "them" : "me" } })}
+          onClick={() =>
+            edit({
+              kind: "task",
+              preset: { side: filter === "them" ? "them" : "me" },
+            })
+          }
         >
           <Plus size={16} /> Поручение
         </button>
@@ -100,9 +158,13 @@ export function TasksView() {
       />
       <div className="section" style={{ marginTop: 12 }}>
         {shown.length === 0 ? (
-          <Empty title={filter === "done" ? "Пока ничего не закрыто" : "Здесь пусто"}>
-            {filter === "me" && "Продиктуйте: «Ермек просил прислать финмодель до пятницы»."}
-            {filter === "them" && "Продиктуйте: «Жду от Асель договор до среды»."}
+          <Empty
+            title={filter === "done" ? "Пока ничего не закрыто" : "Здесь пусто"}
+          >
+            {filter === "me" &&
+              "Продиктуйте: «Ермек просил прислать финмодель до пятницы»."}
+            {filter === "them" &&
+              "Продиктуйте: «Жду от Асель договор до среды»."}
           </Empty>
         ) : (
           <div className="list">
@@ -118,7 +180,9 @@ export function TasksView() {
             <button className="row" onClick={() => go("protocols")}>
               <span className="row-main">
                 <span className="row-title">Поручения из протоколов</span>
-                <span className="row-sub">То, что на встречах раздали другим участникам</span>
+                <span className="row-sub">
+                  То, что на встречах раздали другим участникам
+                </span>
               </span>
               <span className="row-side">{inProtocols}</span>
               <ChevronRight size={18} color="var(--muted)" />
@@ -138,39 +202,62 @@ export function ProjectsView() {
   const tasks = list("task");
   const order = { active: 0, paused: 1, done: 2 };
   const projects = list("project").sort(
-    (a, b) => order[a.data.status] - order[b.data.status] || a.data.title.localeCompare(b.data.title, "ru"),
+    (a, b) =>
+      order[a.data.status] - order[b.data.status] ||
+      a.data.title.localeCompare(b.data.title, "ru"),
   );
   return (
     <>
       <Head title="Проекты" sub="Дела, в которых много задач">
-        <button className="btn primary small" onClick={() => edit({ kind: "project" })}>
+        <button
+          className="btn primary small"
+          onClick={() => edit({ kind: "project" })}
+        >
           <Plus size={16} /> Проект
         </button>
       </Head>
       <Switch options={WORK} value="projects" onGo={go} />
       {projects.length === 0 ? (
         <Empty title="Проектов пока нет">
-          Добавьте проект кнопкой сверху или продиктуйте: «Заведи проект Запуск склада».
+          Добавьте проект кнопкой сверху или продиктуйте: «Заведи проект Запуск
+          склада».
         </Empty>
       ) : (
         <div className="list">
           {projects.map((p) => {
-            const open = tasks.filter((x) => x.data.projectId === p.id && !x.data.done);
-            const late = open.filter((x) => x.data.due && x.data.due < t).length;
+            const open = tasks.filter(
+              (x) => x.data.projectId === p.id && !x.data.done,
+            );
+            const late = open.filter(
+              (x) => x.data.due && x.data.due < t,
+            ).length;
             return (
-              <button key={p.id} className="row" onClick={() => go("project", p.id)}>
-                <span className={`stripe ${p.data.status === "active" ? "accent" : p.data.status === "done" ? "good" : ""}`} />
+              <button
+                key={p.id}
+                className="row"
+                onClick={() => go("project", p.id)}
+              >
+                <span
+                  className={`stripe ${p.data.status === "active" ? "accent" : p.data.status === "done" ? "good" : ""}`}
+                />
                 <span className="row-main">
                   <span className="row-title">{p.data.title}</span>
                   <span className="row-sub">
-                    {[PROJECT_STATUS_LABEL[p.data.status], p.data.due ? `срок ${fmtShort(p.data.due)}` : ""]
+                    {[
+                      PROJECT_STATUS_LABEL[p.data.status],
+                      p.data.due ? `срок ${fmtShort(p.data.due)}` : "",
+                    ]
                       .filter(Boolean)
                       .join(" · ")}
                   </span>
                 </span>
                 <span className="row-side">
-                  {open.length > 0 && <span className="chip accent">задач: {open.length}</span>}
-                  {late > 0 && <span className="chip bad">просрочено: {late}</span>}
+                  {open.length > 0 && (
+                    <span className="chip accent">задач: {open.length}</span>
+                  )}
+                  {late > 0 && (
+                    <span className="chip bad">просрочено: {late}</span>
+                  )}
                 </span>
               </button>
             );
@@ -194,25 +281,45 @@ export function ProjectPage() {
   }
   const tasks = list("task").filter((x) => x.data.projectId === project.id);
   const open = tasks.filter((x) => !x.data.done).sort(byDue);
-  const done = tasks.filter((x) => x.data.done).sort((a, b) => b.data.doneAt.localeCompare(a.data.doneAt));
+  const done = tasks
+    .filter((x) => x.data.done)
+    .sort((a, b) => b.data.doneAt.localeCompare(a.data.doneAt));
   const d = project.data;
   return (
     <>
       <Back to="projects" label="Проекты" />
       <Head
         title={d.title}
-        sub={[PROJECT_STATUS_LABEL[d.status], d.due ? `срок ${fmtDay(d.due)}` : ""].filter(Boolean).join(" · ")}
+        sub={[
+          PROJECT_STATUS_LABEL[d.status],
+          d.due ? `срок ${fmtDay(d.due)}` : "",
+        ]
+          .filter(Boolean)
+          .join(" · ")}
       >
-        <button className="btn small" aria-label="Изменить проект" onClick={() => edit({ kind: "project", id: project.id })}>
+        <button
+          className="btn small"
+          aria-label="Изменить проект"
+          onClick={() => edit({ kind: "project", id: project.id })}
+        >
           <Pencil size={16} />
         </button>
-        <button className="btn primary small" onClick={() => edit({ kind: "task", preset: { projectId: project.id } })}>
+        <button
+          className="btn primary small"
+          onClick={() =>
+            edit({ kind: "task", preset: { projectId: project.id } })
+          }
+        >
           <Plus size={16} /> Задача
         </button>
       </Head>
       {d.goal && <p className="lead">{d.goal}</p>}
       {tasks.length > 0 && (
-        <div className="meter" role="img" aria-label={`Выполнено ${done.length} из ${tasks.length}`}>
+        <div
+          className="meter"
+          role="img"
+          aria-label={`Выполнено ${done.length} из ${tasks.length}`}
+        >
           <i style={{ width: `${(done.length / tasks.length) * 100}%` }} />
         </div>
       )}
@@ -222,7 +329,9 @@ export function ProjectPage() {
           <span>{open.length}</span>
         </h2>
         {open.length === 0 ? (
-          <Empty title="Открытых задач нет">Добавьте задачу или продиктуйте её, назвав проект.</Empty>
+          <Empty title="Открытых задач нет">
+            Добавьте задачу или продиктуйте её, назвав проект.
+          </Empty>
         ) : (
           <div className="list">
             {open.map((x) => (
@@ -259,13 +368,20 @@ export function ProjectPage() {
 export function FeedView() {
   const { items, edit, go } = useStore();
   const t = today();
-  const [filter, setFilter] = useState<"all" | "touch" | "event" | "mail" | "protocol">("all");
+  const [filter, setFilter] = useState<
+    "all" | "touch" | "event" | "mail" | "protocol"
+  >("all");
   const all = useMemo(() => momentsWith(null, items), [items]);
-  const shown = all.filter((m) => m.day <= t && (filter === "all" || m.kind === filter)).slice(0, 200);
+  const shown = all
+    .filter((m) => m.day <= t && (filter === "all" || m.kind === filter))
+    .slice(0, 200);
   return (
     <>
       <Head title="Люди" sub="Встречи, звонки и переписка">
-        <button className="btn primary small" onClick={() => edit({ kind: "touch" })}>
+        <button
+          className="btn primary small"
+          onClick={() => edit({ kind: "touch" })}
+        >
           <Plus size={16} /> Общение
         </button>
       </Head>
@@ -291,16 +407,23 @@ export function FeedView() {
       <div className="section" style={{ marginTop: 12 }}>
         {shown.length === 0 ? (
           <Empty title="Здесь пока пусто">
-            Продиктуйте: «Созвонился с Ермеком, обсудили поставки» — запись появится здесь и в карточке контакта.
+            Продиктуйте: «Созвонился с Ермеком, обсудили поставки» — запись
+            появится здесь и в карточке контакта.
           </Empty>
         ) : (
           <div className="list">
             {shown.map((m) => (
-              <button key={m.key} className="row" onClick={() => edit({ kind: m.kind, id: m.id })}>
+              <button
+                key={m.key}
+                className="row"
+                onClick={() => edit({ kind: m.kind, id: m.id })}
+              >
                 <span className="row-time date">{fmtShort(m.day)}</span>
                 <span className="row-main">
                   <span className="row-title">{m.title}</span>
-                  <span className="row-sub">{[m.label, m.who].filter(Boolean).join(" · ")}</span>
+                  <span className="row-sub">
+                    {[m.label, m.who].filter(Boolean).join(" · ")}
+                  </span>
                 </span>
               </button>
             ))}
@@ -318,8 +441,14 @@ export function ContactPage() {
   const [attach, setAttach] = useState(false);
   const contact = list("contact").find((c) => c.id === param);
   const t = today();
-  const moments = useMemo(() => (contact ? momentsWith(contact, items) : []), [contact, items]);
-  const tasks = useMemo(() => (contact ? tasksWith(contact, items) : []), [contact, items]);
+  const moments = useMemo(
+    () => (contact ? momentsWith(contact, items) : []),
+    [contact, items],
+  );
+  const tasks = useMemo(
+    () => (contact ? tasksWith(contact, items) : []),
+    [contact, items],
+  );
   if (!contact) {
     return (
       <>
@@ -330,8 +459,12 @@ export function ContactPage() {
   }
   const d = contact.data;
   const r = rhythm(moments, t);
-  const mine = tasks.filter((x) => !x.data.done && x.data.side === "me").sort(byDue);
-  const theirs = tasks.filter((x) => !x.data.done && x.data.side === "them").sort(byDue);
+  const mine = tasks
+    .filter((x) => !x.data.done && x.data.side === "me")
+    .sort(byDue);
+  const theirs = tasks
+    .filter((x) => !x.data.done && x.data.side === "them")
+    .sort(byDue);
   const closed = tasks.filter((x) => x.data.done).length;
   const phone = d.phone.split(",")[0].trim();
   const who = { person: d.name, contactId: contact.id };
@@ -345,13 +478,23 @@ export function ContactPage() {
   return (
     <>
       <Back to="contacts" label="Контакты" />
-      <Head title={d.name} sub={[d.company, d.position].filter(Boolean).join(" · ") || d.tags}>
+      <Head
+        title={d.name}
+        sub={[d.company, d.position].filter(Boolean).join(" · ") || d.tags}
+      >
         {phone && (
-          <a className="btn small" href={`tel:${phone.replace(/[^\d+]/g, "")}`} aria-label={`Позвонить: ${phone}`}>
+          <a
+            className="btn small"
+            href={`tel:${phone.replace(/[^\d+]/g, "")}`}
+            aria-label={`Позвонить: ${phone}`}
+          >
             <Phone size={16} />
           </a>
         )}
-        <button className="btn small" onClick={() => edit({ kind: "contact", id: contact.id })}>
+        <button
+          className="btn small"
+          onClick={() => edit({ kind: "contact", id: contact.id })}
+        >
           <Pencil size={16} /> Карточка
         </button>
       </Head>
@@ -372,23 +515,42 @@ export function ContactPage() {
       </div>
       {d.followUp && (
         <p className="lead">
-          Связаться снова: <span className={`chip ${d.followUp <= t ? "bad" : "warn"}`}>{fmtDay(d.followUp)}</span>
+          Связаться снова:{" "}
+          <span className={`chip ${d.followUp <= t ? "bad" : "warn"}`}>
+            {fmtDay(d.followUp)}
+          </span>
         </p>
       )}
 
       <div className="actions" style={{ marginTop: 12 }}>
-        <button className="btn small" onClick={() => edit({ kind: "touch", preset: who })}>
+        <button
+          className="btn small"
+          onClick={() => edit({ kind: "touch", preset: who })}
+        >
           <MessageCircle size={16} /> Общение
         </button>
-        <button className="btn small" onClick={() => edit({ kind: "task", preset: { ...who, side: "me" } })}>
+        <button
+          className="btn small"
+          onClick={() => edit({ kind: "task", preset: { ...who, side: "me" } })}
+        >
           <Plus size={16} /> Ждёт от меня
         </button>
-        <button className="btn small" onClick={() => edit({ kind: "task", preset: { ...who, side: "them" } })}>
+        <button
+          className="btn small"
+          onClick={() =>
+            edit({ kind: "task", preset: { ...who, side: "them" } })
+          }
+        >
           <Plus size={16} /> Я жду
         </button>
         <button
           className="btn small"
-          onClick={() => edit({ kind: "event", preset: { people: d.name, contactIds: [contact.id], start: t } })}
+          onClick={() =>
+            edit({
+              kind: "event",
+              preset: { people: d.name, contactIds: [contact.id], start: t },
+            })
+          }
         >
           <Plus size={16} /> Встреча
         </button>
@@ -397,19 +559,48 @@ export function ContactPage() {
             <Link2 size={16} /> Привязать встречу
           </button>
         )}
+        <button
+          className="btn small"
+          onClick={() => {
+            downloadVCard(`id=${encodeURIComponent(contact.id)}`);
+            if (d.savedAt !== t)
+              void save([
+                {
+                  op: "put",
+                  id: contact.id,
+                  kind: "contact",
+                  data: { ...d, savedAt: t },
+                },
+              ]);
+          }}
+        >
+          <Download size={16} />{" "}
+          {d.savedAt ? "В телефон ещё раз" : "Сохранить в телефон"}
+        </button>
       </div>
+      {d.savedAt && (
+        <p className="hint">
+          Сохранён в телефон {fmtShort(d.savedAt)}
+        </p>
+      )}
 
       {coming.length > 0 && (
         <section className="section">
           <h2 className="section-title">Впереди</h2>
           <div className="list">
             {coming.map((m) => (
-              <button key={m.key} className="row" onClick={() => edit({ kind: m.kind, id: m.id })}>
+              <button
+                key={m.key}
+                className="row"
+                onClick={() => edit({ kind: m.kind, id: m.id })}
+              >
                 <span className="stripe accent" />
                 <span className="row-time date">{fmtShort(m.day)}</span>
                 <span className="row-main">
                   <span className="row-title">{m.title}</span>
-                  <span className="row-sub">{[m.label, m.sub].filter(Boolean).join(" · ")}</span>
+                  <span className="row-sub">
+                    {[m.label, m.sub].filter(Boolean).join(" · ")}
+                  </span>
                 </span>
               </button>
             ))}
@@ -429,14 +620,26 @@ export function ContactPage() {
                 className="row"
                 onClick={async () => {
                   setAttach(false);
-                  const data = { ...e.data, contactIds: [...e.data.contactIds, contact.id] };
-                  if (await save([{ op: "put", id: e.id, kind: "event", data }])) toast("Встреча привязана");
+                  const data = {
+                    ...e.data,
+                    contactIds: [...e.data.contactIds, contact.id],
+                  };
+                  if (
+                    await save([{ op: "put", id: e.id, kind: "event", data }])
+                  )
+                    toast("Встреча привязана");
                 }}
               >
-                <span className="row-time date">{fmtShort(e.data.start.slice(0, 10))}</span>
+                <span className="row-time date">
+                  {fmtShort(e.data.start.slice(0, 10))}
+                </span>
                 <span className="row-main">
                   <span className="row-title">{e.data.title}</span>
-                  <span className="row-sub">{[e.data.location, e.data.people].filter(Boolean).join(" · ")}</span>
+                  <span className="row-sub">
+                    {[e.data.location, e.data.people]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </span>
                 </span>
               </button>
             ))}
@@ -483,18 +686,25 @@ export function ContactPage() {
         </h2>
         {moments.every((m) => m.day > t) ? (
           <Empty title="Истории пока нет">
-            Сюда попадут встречи, письма, протоколы и звонки с этим человеком. Продиктуйте: «Созвонился с {d.name.split(" ")[0]}, обсудили…»
+            Сюда попадут встречи, письма, протоколы и звонки с этим человеком.
+            Продиктуйте: «Созвонился с {d.name.split(" ")[0]}, обсудили…»
           </Empty>
         ) : (
           <div className="list">
             {moments
               .filter((m) => m.day <= t)
               .map((m) => (
-                <button key={m.key} className="row" onClick={() => edit({ kind: m.kind, id: m.id })}>
+                <button
+                  key={m.key}
+                  className="row"
+                  onClick={() => edit({ kind: m.kind, id: m.id })}
+                >
                   <span className="row-time date">{fmtShort(m.day)}</span>
                   <span className="row-main">
                     <span className="row-title">{m.title}</span>
-                    <span className="row-sub">{[m.label, m.sub].filter(Boolean).join(" · ")}</span>
+                    <span className="row-sub">
+                      {[m.label, m.sub].filter(Boolean).join(" · ")}
+                    </span>
                   </span>
                 </button>
               ))}

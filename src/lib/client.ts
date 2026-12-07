@@ -165,3 +165,13 @@ export async function shrinkImage(file: File, max = 1400): Promise<{ blob: Blob;
   );
   return { blob, dataUrl: canvas.toDataURL("image/jpeg", 0.82) };
 }
+
+/** Download contacts as a .vcf file the phone offers to add to Contacts. */
+export function downloadVCard(query: string) {
+  const a = document.createElement("a");
+  a.href = `/api/vcard?${query}`;
+  a.rel = "noopener";
+  document.body.append(a);
+  a.click();
+  a.remove();
+}

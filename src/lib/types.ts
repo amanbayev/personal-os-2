@@ -93,6 +93,8 @@ export const schemas = {
     notes: str(20000),
     cardId: str(64),
     followUp: day,
+    /** When the card was last downloaded to the phone, YYYY-MM-DD; "" if never. */
+    savedAt: str(10),
   }),
   /* Something owed. side "me": the owner must do it (someone asked, or it is
      the owner's own to-do). side "them": the owner waits for that person. */
